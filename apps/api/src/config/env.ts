@@ -52,7 +52,14 @@ export function shouldRejectUnauthorizedSsl(): boolean {
   return Boolean(process.env.NODE_EXTRA_CA_CERTS);
 }
 
+function poolSize(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export interface AppConfig {
+  databasePoolMax: number;
+  jobsPoolMax: number;
   port: number;
   databaseUrl: string;
   directUrl: string;
@@ -74,8 +81,20 @@ export interface AppConfig {
   supabaseStorageBucket: string;
 }
 
+function normalizeOriginEnv(
+  name: 'WEB_URL' | 'ADMIN_ORIGIN' | 'APP_URL',
+): string | undefined {
+  const raw = process.env[name]?.trim().replace(/\/+$/, '');
+  if (!raw) return undefined;
+  process.env[name] = raw;
+  return raw;
+}
+
 export function loadConfig(): AppConfig {
   loadEnvFileIfPresent();
+  const webUrl = normalizeOriginEnv('WEB_URL') ?? 'http://localhost:3000';
+  const adminOrigin = normalizeOriginEnv('ADMIN_ORIGIN');
+  const appUrl = normalizeOriginEnv('APP_URL') ?? 'http://localhost:4000';
   const databaseUrl =
     process.env.DATABASE_URL ??
     'postgresql://postgres:postgres@localhost:5432/turno';
@@ -85,7 +104,7 @@ export function loadConfig(): AppConfig {
       process.env.PORTAL_GATEWAY_SECRET.length < 32
     )
       throw new Error('Configure PORTAL_GATEWAY_SECRET.');
-    for (const origin of [process.env.WEB_URL, process.env.ADMIN_ORIGIN].filter(
+    for (const origin of [normalizeOriginEnv('WEB_URL'), adminOrigin].filter(
       Boolean,
     )) {
       const url = new URL(origin!);
@@ -100,23 +119,24 @@ export function loadConfig(): AppConfig {
         );
     }
     if (
-      process.env.ADMIN_ORIGIN &&
-      new URL(process.env.ADMIN_ORIGIN).hostname ===
-        new URL(process.env.WEB_URL || 'http://localhost:3000').hostname
+      adminOrigin &&
+      new URL(adminOrigin).hostname === new URL(webUrl).hostname
     )
       throw new Error('Admin requires a separate hostname.');
   }
   return {
     port: Number(process.env.PORT ?? 4000),
     databaseUrl,
+    databasePoolMax: poolSize(process.env.DATABASE_POOL_MAX, 8),
+    jobsPoolMax: poolSize(process.env.JOBS_DATABASE_POOL_MAX, 3),
     directUrl: process.env.DIRECT_URL || databaseUrl,
     databaseSsl: shouldUseDatabaseSsl(databaseUrl),
     databaseSslRejectUnauthorized: shouldRejectUnauthorizedSsl(),
     jwtSecret:
       process.env.JWT_SECRET ?? 'dev-super-secret-change-in-production-32chars',
     jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
-    appUrl: process.env.APP_URL ?? 'http://localhost:4000',
-    webUrl: process.env.WEB_URL ?? 'http://localhost:3000',
+    appUrl,
+    webUrl,
     platformBaseDomain: process.env.PLATFORM_BASE_DOMAIN ?? 'turno.local',
     razorpayKeyId: process.env.RAZORPAY_KEY_ID ?? '',
     razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET ?? '',
