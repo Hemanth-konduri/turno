@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
   Query,
@@ -19,8 +20,13 @@ export class DomainsController {
   constructor(private readonly domains: DomainsService) {}
 
   @Get('marketplace/resolve-host')
-  resolveHost(@Query('host') host: string) {
-    return this.domains.resolveHost(host);
+  resolveHost(@Query('host') host: string, @Headers('x-turno-domain-edge') proof?: string) {
+    return this.domains.resolveHost(host, proof);
+  }
+
+  @Get('domains/tls-allow')
+  allowCertificate(@Query('domain') host: string) {
+    return this.domains.allowCertificate(host);
   }
 
   @UseGuards(JwtAuthGuard, PermissionsGuard)

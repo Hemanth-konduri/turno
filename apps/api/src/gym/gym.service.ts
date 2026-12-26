@@ -188,7 +188,7 @@ export class GymService {
   ): Promise<MembershipDto> {
     return this.db.withUserTransaction(userId, async (client) => {
       const bizRes = await client.query<{ status: string }>(
-        `SELECT status FROM businesses WHERE id = $1`,
+        `SELECT status FROM businesses WHERE id = $1 AND settings->>'websitePublished' IS DISTINCT FROM 'false'`,
         [input.businessId],
       );
       if (!bizRes.rows[0] || bizRes.rows[0].status !== 'approved') {
@@ -872,7 +872,7 @@ export class GymService {
          LEFT JOIN facilities f ON f.id = cs.facility_id
          LEFT JOIN provider_profiles pp ON pp.id = cs.trainer_provider_id
          WHERE b.slug = $1::citext
-           AND b.status = 'approved'
+           AND b.status = 'approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false'
            AND cs.status = 'scheduled'
            AND cs.starts_at > now() AND br.status='active'
            AND ($2::uuid IS NULL OR cs.branch_id = $2)
@@ -956,7 +956,7 @@ export class GymService {
       }>(
         `SELECT id, business_id, capacity, waitlist_capacity, status
          FROM class_sessions WHERE id = $1 AND starts_at>now()
-           AND business_id IN (SELECT id FROM businesses WHERE status='approved')
+           AND business_id IN (SELECT id FROM businesses WHERE status='approved' AND settings->>'websitePublished' IS DISTINCT FROM 'false')
            AND branch_id IN (SELECT id FROM business_branches WHERE status='active') FOR UPDATE`,
         [classSessionId],
       );

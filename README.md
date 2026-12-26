@@ -20,7 +20,11 @@ For an existing Turno database, run `npm run db:migrate:auth` as the trusted dat
 
 Open `/business/apply`, verify the owner email, complete the application and attach a registration PDF. Applicants can track status and submit corrections at `/business/status`. The review screen assigns a unique subdomain and issues a 24-hour invitation bound to the owner. Configure `RESEND_API_KEY` and `INVITATION_FROM` for automatic delivery from a verified sender. Otherwise the private dashboard displays the invitation for delivery to the verified owner. Reissuing an invitation invalidates the previous link.
 
-Configure wildcard DNS and HTTPS for `PLATFORM_BASE_DOMAIN` before setting `PLATFORM_WILDCARD_TLS_READY=true`. The public website resolves the assigned host to its approved business. Staff use the central workspace URL and a user-verified passkey. A custom hostname needs DNS TXT verification and a deployed certificate. The infrastructure operator sets its `business_domains.ssl_status` to `active` after confirming HTTPS routing to Turno.
+Configure wildcard DNS and HTTPS for `PLATFORM_BASE_DOMAIN` before setting `PLATFORM_WILDCARD_TLS_READY=true`. The public website resolves the assigned host to its approved business. Staff use the central workspace URL and a user-verified passkey. Owners can design their site and connect domains in the workspace Website section. The saved site is also available under /site/<slug> on the public origin.
+
+For live domains, deploy the Caddy example on the public edge with ports 80 and 443 and persistent certificate storage. Provision wildcard DNS and the wildcard certificate separately. Set CUSTOM_DOMAIN_CNAME_TARGET to the public edge hostname and enable CUSTOM_DOMAIN_TLS_ENABLED on the API and web services. Configure the same fresh random CUSTOM_DOMAIN_EDGE_SECRET on Caddy and the API. Keep both application origins private to the edge.
+
+Owners add the TXT value from the editor at _turno.<custom-hostname> and point the hostname to the edge. After ownership verification, the first HTTPS visit requests a certificate. A successful request forwarded by the TLS edge marks the domain active and allows it to be selected as primary.
 
 ### Private administrator access
 
@@ -67,3 +71,15 @@ Configure wildcard DNS and HTTPS for `PLATFORM_BASE_DOMAIN` before setting `PLAT
    npm run build
    npm test
    ```
+
+### Turno subscription checkout and website visibility
+
+Owners can purchase and manually renew paid Turno plans under Business workspace → Billing. Enable Razorpay keys and a non-default webhook secret on the API, and configure Razorpay to deliver captured payments to /webhooks/razorpay. Turno grants the plan and records the invoice after signed capture confirmation. The development checkout simulator cannot activate paid platform plans. The hourly worker records owner renewal reminders when jobs are enabled.
+
+New applications start unpublished; existing approved sites keep their previous public visibility until owners change it. Website settings and previews remain available to the owner while unpublished. Publishing changes marketplace discovery and public storefront access. Existing bookings and workspace tools remain available.
+
+### Business journey smoke test
+
+Run the API and web app locally using a dedicated test database and an installed Chromium browser. Disable outbound activation email for this test. In PowerShell, set `$env:TURNO_E2E_TEST_DATABASE = 'confirmed'`, then run `node apps/api/test/business-journey.e2e.mjs` from the repository root after building the API. Pass `hospital` or `gym` as the final argument to test the clinic or gym flow. The default is `salon`. Set `TURNO_E2E_CHROME` if Chrome is installed at a different path.
+
+The test creates and removes a synthetic applicant, admin, and business. It seeds verified sessions for those fixtures in place of email delivery and uses Chrome's virtual authenticator for actual WebAuthn registration and sign-in. Public HTTPS and Razorpay are outside this smoke test.

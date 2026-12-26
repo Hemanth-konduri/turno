@@ -247,6 +247,10 @@ export class PasskeyController {
             "UPDATE business_members SET status='active',joined_at=now() WHERE business_id=$1 AND user_id=$2 AND status='invited'",
             [ch.business_id, ch.user_id],
           );
+          await c.query(
+            "INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status) VALUES($1,$2,'in_app','application.activated','business_application',$1,'sent')",
+            [ch.business_id, ch.user_id],
+          );
         }
         const v = await verifyRegistrationResponse({
           ...expected,

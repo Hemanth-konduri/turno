@@ -1099,7 +1099,7 @@ export class QueuesService {
          FROM businesses b
          JOIN business_branches br ON br.business_id = b.id
          WHERE b.slug = $1::citext AND br.slug = $2::citext
-           AND b.status = 'approved' AND b.deleted_at IS NULL`,
+           AND b.status = 'approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false' AND b.deleted_at IS NULL`,
         [businessSlug.trim(), branchSlug.trim()],
       );
       const info = branchRes.rows[0];

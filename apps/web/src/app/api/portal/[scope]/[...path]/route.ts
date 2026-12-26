@@ -46,6 +46,7 @@ async function handle(
       '/auth/invitations/accept',
       '/businesses/apply',
       '/business-applications/mine',
+      '/business-applications/activate',
       '/business-applications/requirements',
       '/business-applications/revise',
       '/me/account',
@@ -91,7 +92,7 @@ async function handle(
     (scope !== 'customer' &&
       (['/passkeys/begin', '/passkeys/finish'].includes(path) || adminAllowed));
   if (!allowed) return new Response(null, { status: 404 });
-  const maxBodyBytes = path === '/businesses/apply' ? 8500000 : 1450000;
+  const maxBodyBytes = ['/businesses/apply', '/business-applications/revise'].includes(path) ? 8500000 : 1450000;
   if (Number(req.headers.get('content-length') || 0) > maxBodyBytes)
     return new Response(null, { status: 413 });
   const body = hasBody ? await req.text() : undefined;
@@ -149,6 +150,21 @@ async function handle(
   const data = await r
     .json()
     .catch(() => ({ message: 'Service unavailable.' }));
+  if (
+    staff && req.method === 'GET' && path.startsWith('/admin/documents/') &&
+    r.ok && typeof data.pdf === 'string'
+  ) {
+    const pdf = new Uint8Array(Buffer.from(data.pdf, 'base64'));
+    return new Response(pdf, {
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': 'inline',
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  }
   const { token: issued, ...safe } = data;
   const out = NextResponse.json(Array.isArray(data) ? data : safe, {
     status: r.status,

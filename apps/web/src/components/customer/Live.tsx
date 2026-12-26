@@ -257,6 +257,14 @@ function title(n: Alert) {
     'appointment.cancelled': 'Appointment cancelled',
     'appointment.rescheduled': 'Appointment moved',
     'membership.expiring': 'Membership expiring soon',
+    'application.submitted': 'Business application submitted',
+    'application.resubmitted': 'Business corrections submitted',
+    'application.changes_required': 'Business application needs changes',
+    'application.approved': 'Business application approved',
+    'application.activated': 'Owner passkey activated',
+    'subscription.renewal_due': 'Turno subscription renewal due',
+    'subscription.expired': 'Turno subscription expired',
+    'application.suspended': 'Business application suspended',
   };
   return (
     names[n.event_type] ||
@@ -339,7 +347,9 @@ export function Inbox({
                   : booking
                     ? CalendarDays
                     : Bell;
-              const link = queue
+              const application = n.related_type === 'business_application';
+              const subscription = n.related_type === 'platform_subscription';
+              const link = application ? '/business/status' : subscription ? '/business/workspace/billing' : queue
                 ? '#queues'
                 : plan
                   ? '#memberships'
@@ -367,7 +377,7 @@ export function Inbox({
                     </p>
                     {link && (
                       <a href={link}>
-                        {queue
+                        {application ? 'Application status' : subscription ? 'Business billing' : queue
                           ? 'Queues'
                           : plan
                             ? 'Memberships'

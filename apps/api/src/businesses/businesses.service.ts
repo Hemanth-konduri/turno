@@ -110,7 +110,7 @@ export class BusinessesService {
          LEFT JOIN business_branches br ON br.business_id = b.id AND br.status = 'active'
          LEFT JOIN provider_profiles pp ON pp.business_id = b.id AND pp.is_public = true AND pp.status = 'active' AND pp.is_bookable
          LEFT JOIN services sv ON sv.business_id = b.id AND sv.is_active = true
-         WHERE b.status = 'approved'
+         WHERE b.status = 'approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false'
            AND b.deleted_at IS NULL
            AND ($1::text IS NULL OR b.category_code = $1)
            AND ($2::text IS NULL OR EXISTS (
@@ -165,6 +165,7 @@ export class BusinessesService {
 
   async getPublicProfileBySlug(
     slug: string,
+    owner?: { userId: string; businessId: string },
   ): Promise<BusinessPublicProfileDto> {
     return this.db.withServiceTransaction(async (client) => {
       const bizRes = await client.query<{
@@ -186,8 +187,10 @@ export class BusinessesService {
         `SELECT id, category_code, slug, name, tagline, description, logo_url, cover_url,
                 brand, contact_email, contact_phone, settings, rating_avg::text, rating_count
          FROM businesses
-         WHERE slug = $1::citext AND status = 'approved' AND deleted_at IS NULL`,
-        [slug.trim()],
+         WHERE slug = $1::citext AND status = 'approved' AND deleted_at IS NULL
+           AND ((settings->>'websitePublished' IS DISTINCT FROM 'false' AND $2::uuid IS NULL)
+             OR (owner_user_id=$2 AND id=$3::uuid))`,
+        [slug.trim(), owner?.userId ?? null, owner?.businessId ?? null],
       );
       const biz = bizRes.rows[0];
       if (!biz) {
@@ -593,6 +596,7 @@ export class BusinessesService {
           input.contactPhone?.trim() ?? null,
           userId,
           JSON.stringify({
+            websitePublished: false,
             waitlistPolicy: 'offer_and_accept',
             waitlistOfferExpiryMinutes: 10,
             holdDurationMinutes: 10,
@@ -666,6 +670,10 @@ export class BusinessesService {
         afterData: { slug, name: input.name, categoryCode: input.categoryCode },
       });
 
+      await client.query(
+        "INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status) VALUES($1,$2,'in_app','application.submitted','business_application',$1,'sent')",
+        [businessId, userId],
+      );
       return {
         businessId,
         branchId: branchRes.rows[0].id,
@@ -675,51 +683,80 @@ export class BusinessesService {
     });
   }
 
-  async revise(
-    userId: string,
-    body: { id: string; note: string; pdf: string; docType: string },
-  ) {
-    const pdf = Buffer.from(body.pdf || '', 'base64');
-    if (
-      !body.note?.trim() ||
-      body.note.length > 1500 ||
-      pdf.length > 1048576 ||
-      pdf.subarray(0, 5).toString() !== '%PDF-'
-    )
-      throw new BadRequestException(
-        'Enter a response and attach a PDF up to 1 MB.',
-      );
-    return this.db.withServiceTransaction(async (c) => {
-      const row = await c.query(
-        "UPDATE businesses SET status='pending_review',status_reason=NULL WHERE id=$1 AND owner_user_id=$2 AND status='rejected' RETURNING id",
+  async revise(userId: string, body: { id: string; note: string; documents: Record<string, string> }) {
+    if (typeof body.note !== 'string' || !body.note.trim() || body.note.length > 1500 ||
+        !body.documents || typeof body.documents !== 'object' || Array.isArray(body.documents)) {
+      throw new BadRequestException('Enter a response and attach the requested PDFs.');
+    }
+    const documents = Object.entries(body.documents);
+    if (documents.length > 6) throw new BadRequestException('Attach up to six replacement PDFs.');
+    const replacements = documents.map(([type, encoded]) => {
+      const pdf = Buffer.from(typeof encoded === 'string' ? encoded : '', 'base64');
+      if (pdf.length > 1048576 || pdf.subarray(0, 5).toString() !== '%PDF-') {
+        throw new BadRequestException('Each replacement must be a PDF up to 1 MB.');
+      }
+      return { type, pdf };
+    });
+    return this.db.withServiceTransaction(async (client) => {
+      const application = await client.query(
+        "SELECT id FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status='rejected' AND deleted_at IS NULL FOR UPDATE",
         [body.id, userId],
       );
-      if (!row.rowCount)
-        throw new BadRequestException('This application cannot be revised.');
-      const previous = await c.query(
-        "SELECT id FROM verification_documents WHERE business_id=$1 AND doc_type=$2 AND document_pdf IS NOT NULL",
-        [body.id, body.docType],
+      if (!application.rowCount) throw new BadRequestException('This application cannot be revised.');
+      const previous = await client.query<{ doc_type: string; status: string }>(
+        'SELECT DISTINCT ON (doc_type) doc_type,status FROM verification_documents WHERE business_id=$1 ORDER BY doc_type,created_at DESC,id DESC',
+        [body.id],
       );
-      if (!previous.rowCount) throw new BadRequestException('Choose a document from this application.');
-      await c.query(
-        "INSERT INTO verification_documents(business_id,doc_type,storage_path,document_pdf,notes) VALUES($1,$2,'private-pdf',$3,$4)",
-        [body.id, body.docType, pdf, body.note],
-      );
-      await this.rbac.writeAuditLog(c, {
-        businessId: body.id,
-        actorUserId: userId,
-        action: 'business.resubmit',
-        entityType: 'business',
-        entityId: body.id,
+      const types = new Set(replacements.map(({ type }) => type));
+      if (previous.rows.some((doc) => doc.status === 'rejected' && !types.has(doc.doc_type)) ||
+          replacements.some(({ type }) => !previous.rows.some((doc) => doc.doc_type === type))) {
+        throw new BadRequestException('Replace every document the reviewer rejected.');
+      }
+      for (const { type, pdf } of replacements) {
+        await client.query(
+          "INSERT INTO verification_documents(business_id,doc_type,storage_path,document_pdf,notes) VALUES($1,$2,'private-pdf',$3,$4)",
+          [body.id, type, pdf, body.note.trim()],
+        );
+      }
+      await client.query("UPDATE businesses SET status='pending_review',status_reason=NULL WHERE id=$1", [body.id]);
+      await this.rbac.writeAuditLog(client, {
+        businessId: body.id, actorUserId: userId, action: 'business.resubmit',
+        entityType: 'business', entityId: body.id, reason: body.note.trim(),
       });
+      await client.query(
+        "INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status) VALUES($1,$2,'in_app','application.resubmitted','business_application',$1,'sent')",
+        [body.id, userId],
+      );
       return { submitted: true };
+    });
+  }
+
+  async ownerActivation(userId: string, businessId: string) {
+    return this.db.withServiceTransaction(async (client) => {
+      const application = await client.query<{ slug: string }>(
+        `SELECT b.slug FROM businesses b JOIN business_members m ON m.business_id=b.id AND m.user_id=b.owner_user_id
+         JOIN users u ON u.id=b.owner_user_id WHERE b.id=$1 AND b.owner_user_id=$2 AND b.status='approved'
+         AND b.deleted_at IS NULL AND m.status='invited' AND u.status='active' AND u.email_verified_at IS NOT NULL FOR UPDATE OF b`,
+        [businessId, userId],
+      );
+      if (!application.rowCount) throw new ForbiddenException('Workspace activation is unavailable.');
+      const token = generateOpaqueToken();
+      await client.query(
+        "INSERT INTO owner_activations VALUES($1,$2,now()+interval '24 hours') ON CONFLICT(business_id) DO UPDATE SET digest=excluded.digest, expires_at=excluded.expires_at",
+        [businessId, sha256Buffer(token)],
+      );
+      return { path: '/business/activate?slug=' + encodeURIComponent(application.rows[0].slug) + '#' + token };
     });
   }
 
   async applicationsFor(userId: string) {
     return (
       await this.db.query(
-        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,
+        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,b.created_at,(SELECT status FROM business_members WHERE business_id=b.id AND user_id=b.owner_user_id) AS owner_status,
+        COALESCE((SELECT json_agg(update_row ORDER BY update_row.created_at DESC) FROM (
+          SELECT id,event_type,created_at FROM notifications WHERE user_id=$1 AND business_id=b.id
+            AND related_type='business_application' AND channel='in_app' ORDER BY created_at DESC LIMIT 15
+        ) update_row), '[]'::json) AS updates,
         ARRAY(SELECT DISTINCT doc_type FROM verification_documents WHERE business_id=b.id AND document_pdf IS NOT NULL ORDER BY doc_type) AS document_types
         , COALESCE((SELECT json_agg(latest) FROM (
           SELECT DISTINCT ON (doc_type) doc_type, rejection_reason, status
@@ -844,11 +881,29 @@ export class BusinessesService {
     });
   }
 
+  async setWebsitePublication(userId: string, businessId: string, published: boolean) {
+    if (typeof published !== 'boolean') throw new BadRequestException('Choose whether to publish the website.');
+    return this.db.withUserTransaction(userId, async (client) => {
+      const result = await client.query(
+        `UPDATE businesses SET settings=jsonb_set(settings, '{websitePublished}', to_jsonb($3::boolean))
+         WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL RETURNING id`,
+        [businessId, userId, published],
+      );
+      if (!result.rowCount) throw new ForbiddenException('Only the approved business owner can change visibility.');
+      await this.rbac.writeAuditLog(client, {
+        businessId, actorUserId: userId, entityType: 'business', entityId: businessId,
+        action: published ? 'website.published' : 'website.unpublished',
+      });
+      return { published };
+    });
+  }
+
   async updateSettings(
     userId: string,
     businessId: string,
     settingsPatch: Record<string, unknown>,
   ) {
+    if (Object.hasOwn(settingsPatch, 'websitePublished')) throw new BadRequestException('Use website publication controls.');
     if (Object.keys(settingsPatch).some(k=>k.startsWith('salonPackages_')))
       throw new BadRequestException('Use salon package management.');
     return this.db.withUserTransaction(userId, async (client) => {

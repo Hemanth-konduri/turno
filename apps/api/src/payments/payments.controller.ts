@@ -25,6 +25,18 @@ export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
   @UseGuards(JwtAuthGuard)
+  @Get('businesses/:businessId/billing')
+  platformBilling(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') id: string) {
+    return this.payments.platformBilling(user.userId, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('businesses/:businessId/billing/checkout')
+  createPlatformOrder(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') id: string, @Body() body: { planCode: string }) {
+    return this.payments.createPlatformOrder(user.userId, id, body.planCode);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post('payments/orders/appointment')
   createAppointmentOrder(
     @CurrentUser() user: AuthenticatedPrincipal,

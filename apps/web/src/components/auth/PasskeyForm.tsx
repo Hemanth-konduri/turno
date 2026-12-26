@@ -92,7 +92,7 @@ export function PasskeyForm({
       await portal(scope, 'passkeys/finish', { id, response });
       history.replaceState(null, '', location.pathname);
       location.replace(
-        scope === 'admin' ? '/admin/dashboard' : '/business/workspace',
+        scope === 'admin' ? '/admin/dashboard' : activate ? '/business/workspace/setup' : '/business/workspace',
       );
     } catch (e) {
       const err = e as Error;

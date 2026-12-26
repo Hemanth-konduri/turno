@@ -135,7 +135,7 @@ export class CouponsService {
   ): Promise<CouponValidationResult> {
     return this.db.withServiceTransaction(async (client) => {
       const bizRes = await client.query<{ id: string }>(
-        `SELECT id FROM businesses WHERE slug = $1::citext AND status = 'approved' AND deleted_at IS NULL`,
+        `SELECT id FROM businesses WHERE slug = $1::citext AND status = 'approved' AND deleted_at IS NULL AND settings->>'websitePublished' IS DISTINCT FROM 'false'`,
         [slug.trim()],
       );
       if (!bizRes.rows[0]) {

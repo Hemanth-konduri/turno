@@ -263,7 +263,7 @@ export class PlatformService {
           )
             throw new BadRequestException('Reserved domain.');
           const mapped = await client.query(
-            'SELECT host FROM business_domains WHERE business_id=$1 AND is_primary',
+            "SELECT host FROM business_domains WHERE business_id=$1 AND kind='platform_subdomain'",
             [businessId],
           );
           if (mapped.rows[0] && mapped.rows[0].host !== host)
@@ -272,7 +272,7 @@ export class PlatformService {
             );
           if (!mapped.rowCount)
             await client.query(
-              "INSERT INTO business_domains(business_id,host,kind,is_primary,verified_at,ssl_status) VALUES($1,$2,'platform_subdomain',true,now(),'active')",
+              "INSERT INTO business_domains(business_id,host,kind,is_primary,verified_at,ssl_status) VALUES($1,$2,'platform_subdomain',NOT EXISTS (SELECT 1 FROM business_domains WHERE business_id=$1 AND is_primary),now(),'active')",
               [businessId, host],
             );
           website = 'https://' + host;
@@ -307,6 +307,12 @@ export class PlatformService {
           reason: reason ?? null,
         });
 
+        if (decision !== existing.rows[0].status) {
+          await client.query(
+            "INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status) SELECT id,owner_user_id,'in_app',$2,'business_application',id,'sent' FROM businesses WHERE id=$1",
+            [businessId, 'application.' + (decision === 'rejected' ? 'changes_required' : decision)],
+          );
+        }
         if (decision !== 'approved') {
           await client.query(
             'DELETE FROM owner_activations WHERE business_id=$1',
@@ -457,6 +463,7 @@ export class PlatformService {
         throw new NotFoundException(`Plan "${input.planCode}" not found.`);
       }
 
+      await client.query('SELECT id FROM businesses WHERE id=$1 FOR UPDATE', [businessId]);
       // Close previous live subscription
       await client.query(
         `UPDATE business_subscriptions

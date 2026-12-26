@@ -1,12 +1,20 @@
+# On-demand TLS is only granted for approved, DNS-verified Turno domains.
+{
+    on_demand_tls {
+        ask http://127.0.0.1:4000/domains/tls-allow
+    }
+}
+
 # The Next and Nest origins must be firewalled to this proxy or bound to loopback.
 # Supply a certificate covering both the public host and its wildcard sites.
 {$PUBLIC_HOST}, *.{$PLATFORM_BASE_DOMAIN} {
     tls {$TLS_CERT_FILE} {$TLS_KEY_FILE}
     request_body {
-        max_size 1500KB
+        max_size 8500KB
     }
     reverse_proxy 127.0.0.1:3000 {
         header_up -X-Turno-Private-Edge
+        header_up -X-Turno-Domain-Edge
         header_up -X-Turno-Gateway
         header_up X-Turno-Client-IP {remote_host}
     }
@@ -18,11 +26,25 @@
     @outside not remote_ip {$STAFF_VPN_CIDR}
     respond @outside 404
     request_body {
-        max_size 1500KB
+        max_size 8500KB
     }
     reverse_proxy 127.0.0.1:3000 {
         header_up X-Turno-Private-Edge {$ADMIN_EDGE_SECRET}
+        header_up -X-Turno-Domain-Edge
         header_up -X-Turno-Gateway
+        header_up X-Turno-Client-IP {remote_host}
+    }
+}
+
+# Register DNS before the first HTTPS visit. The first TLS request confirms readiness.
+https:// {
+    tls {
+        on_demand
+    }
+    reverse_proxy 127.0.0.1:3000 {
+        header_up -X-Turno-Private-Edge
+        header_up -X-Turno-Gateway
+        header_up X-Turno-Domain-Edge {$CUSTOM_DOMAIN_EDGE_SECRET}
         header_up X-Turno-Client-IP {remote_host}
     }
 }

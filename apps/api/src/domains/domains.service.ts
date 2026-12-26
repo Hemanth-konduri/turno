@@ -6,10 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  extractSubdomainSlug,
   type BusinessDomainDto,
   type DomainKind,
 } from '@turno/shared';
+import { secretMatches } from '../auth/portal-session';
 import { generateOpaqueToken } from '../auth/crypto.util';
 import { DatabaseService } from '../database/database.service';
 import { PlanLimitsService } from '../rbac/plan-limits.service';
@@ -23,14 +23,40 @@ export class DomainsService {
     private readonly planLimits: PlanLimitsService,
   ) {}
 
-  async resolveHost(hostHeader: string) {
-    const cleanHost = hostHeader.split(':')[0].trim().toLowerCase();
+  async allowCertificate(host: string) {
+    if (process.env.CUSTOM_DOMAIN_TLS_ENABLED !== 'true' || typeof host !== 'string') {
+      throw new NotFoundException();
+    }
+    return this.db.withServiceTransaction(async (client) => {
+      const allowed = await client.query(
+        `SELECT 1 FROM business_domains bd JOIN businesses b ON b.id=bd.business_id
+           WHERE bd.host=$1::citext AND bd.kind='custom' AND bd.verified_at IS NOT NULL
+           AND b.status='approved' AND b.deleted_at IS NULL`,
+        [host],
+      );
+      if (!allowed.rowCount) throw new NotFoundException();
+      return { allowed: true };
+    });
+  }
+
+  async resolveHost(hostHeader: string, edgeProof?: string) {
+    const cleanHost = (hostHeader || '').split(':')[0].trim().toLowerCase();
     if (!cleanHost) {
       throw new BadRequestException('host query parameter is required.');
     }
 
     return this.db.withServiceTransaction(async (client) => {
-      // 1. Check explicit verified business_domains table
+      const edgeSecret = process.env.CUSTOM_DOMAIN_EDGE_SECRET;
+      if (process.env.CUSTOM_DOMAIN_TLS_ENABLED === 'true' && edgeSecret && edgeProof &&
+          secretMatches(edgeProof, edgeSecret)) {
+        await client.query(
+          `UPDATE business_domains bd SET ssl_status='active'
+             FROM businesses b WHERE b.id=bd.business_id AND bd.host=$1::citext
+             AND bd.kind='custom' AND bd.verified_at IS NOT NULL AND bd.ssl_status <> 'active'
+             AND b.status='approved' AND b.deleted_at IS NULL`,
+          [cleanHost],
+        );
+      }
       const domainRes = await client.query<{
         business_id: string;
         slug: string;
@@ -44,8 +70,14 @@ export class DomainsService {
          JOIN businesses b ON b.id = bd.business_id
          WHERE bd.host = $1::citext
            AND bd.verified_at IS NOT NULL AND bd.ssl_status='active'
-           AND b.status = 'approved'
+           AND b.status = 'approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false'
            AND b.deleted_at IS NULL
+           AND (bd.kind <> 'custom' OR EXISTS (
+             SELECT 1 FROM business_subscriptions bs JOIN platform_plans pp ON pp.code=bs.plan_code
+             WHERE bs.business_id=b.id AND bs.status IN ('active','trialing')
+               AND (bs.current_period_end > now() OR (bs.current_period_end IS NULL AND pp.price_minor=0))
+               AND pp.features->>'custom_domain'='true'
+           ))
          LIMIT 1`,
         [cleanHost],
       );
@@ -109,8 +141,8 @@ export class DomainsService {
     businessId: string,
     input: { host: string; kind: DomainKind },
   ): Promise<BusinessDomainDto> {
-    const cleanHost = input.host.trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9.-]{2,250}\.[a-z]{2,}$/.test(cleanHost)) {
+    const cleanHost = typeof input.host === 'string' ? input.host.trim().toLowerCase() : '';
+    if (!/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(cleanHost)) {
       throw new BadRequestException('Please provide a valid domain hostname.');
     }
 
@@ -217,8 +249,8 @@ export class DomainsService {
       if (!isLocalDevDomain) {
         let txtMatch = false;
         try {
-          const records = await resolveTxt(dom.host);
-          const flat = records.flat();
+          const records = await resolveTxt('_turno.' + dom.host);
+          const flat = records.map((record) => record.join(''));
           txtMatch = Boolean(
             dom.verification_token && flat.includes(dom.verification_token),
           );
@@ -227,7 +259,7 @@ export class DomainsService {
         }
         if (!txtMatch) {
           throw new ConflictException(
-            `DNS TXT verification record "${dom.verification_token}" not found on ${dom.host}.`,
+            `DNS TXT verification record "${dom.verification_token}" not found on _turno.${dom.host}.`,
           );
         }
       }
@@ -254,6 +286,7 @@ export class DomainsService {
 
   async setPrimaryDomain(userId: string, businessId: string, domainId: string) {
     return this.db.withUserTransaction(userId, async (client) => {
+      await client.query('SELECT id FROM businesses WHERE id=$1 FOR UPDATE', [businessId]);
       const domRes = await client.query<{
         id: string;
         verified_at: string | null;

@@ -50,6 +50,20 @@ export class BusinessesController {
     return this.businesses.applicationRequirements(category);
   }
 
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.BUSINESS_MANAGE)
+  @Get('businesses/:businessId/website/:slug')
+  websitePreview(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') id: string, @Param('slug') slug: string) {
+    return this.businesses.getPublicProfileBySlug(slug, { userId: user.userId, businessId: id });
+  }
+
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.BUSINESS_MANAGE)
+  @Patch('businesses/:businessId/publication')
+  setPublication(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') id: string, @Body() body: { published: boolean }) {
+    return this.businesses.setWebsitePublication(user.userId, id, body.published);
+  }
+
   // Apply to onboard a new business
   @UseGuards(JwtAuthGuard)
   @Post('businesses/apply')
@@ -79,9 +93,15 @@ export class BusinessesController {
   @Post('business-applications/revise')
   revise(
     @CurrentUser() user: AuthenticatedPrincipal,
-    @Body() body: { id: string; note: string; pdf: string; docType: string },
+    @Body() body: { id: string; note: string; documents: Record<string, string> },
   ) {
     return this.businesses.revise(user.userId, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('business-applications/activate')
+  ownerActivation(@CurrentUser() user: AuthenticatedPrincipal, @Body() body: { id: string }) {
+    return this.businesses.ownerActivation(user.userId, body.id);
   }
 
   @UseGuards(JwtAuthGuard)

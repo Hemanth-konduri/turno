@@ -47,6 +47,91 @@ export class PaymentsService {
     private readonly gym: GymService,
   ) {}
 
+  async platformBilling(userId: string, businessId: string) {
+    const config = loadConfig();
+    return this.db.withServiceTransaction(async (client) => {
+      const owner = await client.query(
+        "SELECT 1 FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL",
+        [businessId, userId],
+      );
+      if (!owner.rowCount) throw new NotFoundException('Business billing is unavailable.');
+      const [plans, subscription, orders] = await Promise.all([
+        client.query("SELECT code,name,price_minor::int AS price_minor,currency,billing_interval,limits,features FROM platform_plans WHERE is_active ORDER BY price_minor"),
+        client.query(`SELECT bs.plan_code, pp.name, bs.current_period_end,
+          CASE WHEN bs.current_period_end <= now() THEN 'expired' ELSE bs.status END AS status,
+          bs.status IN ('trialing','active') AND (bs.current_period_end > now()
+            OR (bs.current_period_end IS NULL AND pp.price_minor=0)) AS entitled
+          FROM business_subscriptions bs JOIN platform_plans pp ON pp.code=bs.plan_code
+          WHERE bs.business_id=$1 ORDER BY (bs.status IN ('trialing','active','past_due')) DESC,bs.created_at DESC LIMIT 1`, [businessId]),
+        client.query(`SELECT po.id, po.amount_minor::int, po.currency,
+          CASE WHEN po.status='created' AND po.expires_at <= now() THEN 'expired' ELSE po.status END AS status,
+          po.created_at, po.paid_at, inv.invoice_number,
+          split_part(po.reference_type, ':', 3) AS plan_code
+          FROM payment_orders po LEFT JOIN invoices inv ON inv.payment_order_id=po.id
+          WHERE po.business_id=$1 AND po.purpose='platform_subscription' ORDER BY po.created_at DESC LIMIT 30`, [businessId]),
+      ]);
+      return {
+        plans: plans.rows, subscription: subscription.rows[0] ?? null, orders: orders.rows,
+        checkoutAvailable: this.platformCheckoutConfigured(config),
+      };
+    });
+  }
+
+  private platformCheckoutConfigured(config: ReturnType<typeof loadConfig>) {
+    return Boolean(config.razorpayKeyId && config.razorpayKeySecret &&
+      process.env.RAZORPAY_WEBHOOK_SECRET && config.razorpayWebhookSecret !== 'dev-razorpay-webhook-secret');
+  }
+
+  async createPlatformOrder(userId: string, businessId: string, planCode: string) {
+    const config = loadConfig();
+    if (!this.platformCheckoutConfigured(config)) throw new ConflictException('Online subscription checkout is unavailable.');
+    if (typeof planCode !== 'string' || !/^[a-z0-9_-]{1,60}$/.test(planCode)) throw new BadRequestException('Choose a valid plan.');
+    return this.db.withServiceTransaction(async (client) => {
+      const owner = await client.query(
+        "SELECT 1 FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL FOR UPDATE",
+        [businessId, userId],
+      );
+      if (!owner.rowCount) throw new NotFoundException('Business billing is unavailable.');
+      const plan = (await client.query<{ price_minor: string; currency: string; billing_interval: string }>(
+        'SELECT price_minor::text,currency,billing_interval FROM platform_plans WHERE code=$1 AND is_active AND price_minor>0',
+        [planCode],
+      )).rows[0];
+      if (!plan) throw new NotFoundException('This plan is unavailable for checkout.');
+      const reference = 'platform_subscription:' + plan.billing_interval + ':' + planCode;
+      const open = (await client.query<{ provider_order_id: string; amount: number; currency: string; reference_type: string }>(
+        `SELECT provider_order_id,amount_minor::int AS amount,currency,reference_type FROM payment_orders
+         WHERE business_id=$1 AND purpose='platform_subscription' AND status IN ('created','attempted')
+           AND expires_at>now() ORDER BY created_at DESC LIMIT 1`,
+        [businessId],
+      )).rows[0];
+      if (open && open.reference_type !== reference) {
+        throw new ConflictException('A different checkout is already open. Complete it or wait 15 minutes before choosing another plan.');
+      }
+      if (open) return { orderId: open.provider_order_id, amount: open.amount, currency: open.currency, keyId: config.razorpayKeyId };
+      const amount = Number(plan.price_minor);
+      const receipt = 'turno_' + crypto.randomUUID().replaceAll('-', '');
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST', signal: AbortSignal.timeout(10000),
+        headers: {
+          authorization: 'Basic ' + Buffer.from(config.razorpayKeyId + ':' + config.razorpayKeySecret).toString('base64'),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ amount, currency: plan.currency, receipt }),
+      });
+      if (!response.ok) throw new ConflictException('Razorpay could not open checkout. Try again.');
+      const order: RazorpayOrderResponse = await response.json();
+      if (!order.id || order.amount !== amount || order.currency !== plan.currency) {
+        throw new ConflictException('Razorpay returned unexpected order details.');
+      }
+      await client.query(
+        `INSERT INTO payment_orders(business_id,customer_user_id,purpose,reference_type,amount_minor,currency,provider,provider_order_id,expires_at)
+         VALUES($1,$2,'platform_subscription',$3,$4,$5,'razorpay',$6,now()+interval '15 minutes')`,
+        [businessId, userId, reference, amount, plan.currency, order.id],
+      );
+      return { orderId: order.id, amount, currency: plan.currency, keyId: config.razorpayKeyId };
+    });
+  }
+
   async createAppointmentOrder(
     userId: string,
     appointmentId: string,
@@ -407,6 +492,7 @@ export class PaymentsService {
           providerOrderId: paymentEntity.order_id,
           providerPaymentId: paymentEntity.id,
           amountMinor: paymentEntity.amount,
+          currency: paymentEntity.currency,
           method: paymentEntity.method ?? 'upi',
           feeMinor: paymentEntity.fee ?? 0,
           raw: paymentEntity,
@@ -506,7 +592,7 @@ export class PaymentsService {
         reference_id: string | null;
       }>(
         `SELECT id, amount_minor::text, status, reference_type, reference_id
-         FROM payment_orders WHERE id = $1 AND business_id = $2 FOR UPDATE`,
+         FROM payment_orders WHERE id = $1 AND business_id = $2 AND purpose <> 'platform_subscription' FOR UPDATE`,
         [input.paymentOrderId, businessId],
       );
       const order = ordRes.rows[0];
@@ -603,6 +689,7 @@ export class PaymentsService {
       providerOrderId: string;
       providerPaymentId: string;
       amountMinor: number;
+      currency?: string;
       method: string;
       feeMinor: number;
       raw: unknown;
@@ -627,8 +714,34 @@ export class PaymentsService {
       [input.providerOrderId],
     );
     const order = orderRes.rows[0];
-    if (!order) {
-      return;
+    if (!order) return;
+    if (order.purpose === 'platform_subscription') {
+      if (order.status === 'paid') return;
+      if (!this.platformCheckoutConfigured(loadConfig()) ||
+          input.amountMinor !== Number(order.amount_minor) || input.currency !== order.currency) {
+        throw new ConflictException('Subscription capture does not match the checkout order.');
+      }
+      const [kind, interval, planCode] = (order.reference_type ?? '').split(':');
+      if (kind !== 'platform_subscription' || !planCode || !['month','year'].includes(interval)) {
+        throw new ConflictException('Subscription checkout has no valid plan.');
+      }
+      await client.query('SELECT id FROM businesses WHERE id=$1 FOR UPDATE', [order.business_id]);
+      const renewed = await client.query(
+        `UPDATE business_subscriptions SET status='active',updated_at=now(),
+           current_period_end=GREATEST(COALESCE(current_period_end,now()),now()) + $3::interval
+           WHERE business_id=$1 AND plan_code=$2 AND status IN ('trialing','active','past_due') RETURNING id`,
+        [order.business_id, planCode, '1 ' + interval],
+      );
+      if (!renewed.rowCount) {
+        await client.query(
+          "UPDATE business_subscriptions SET status='cancelled',updated_at=now() WHERE business_id=$1 AND status IN ('trialing','active','past_due')",
+          [order.business_id],
+        );
+        await client.query(
+          "INSERT INTO business_subscriptions(business_id,plan_code,status,current_period_start,current_period_end) VALUES($1,$2,'active',now(),now()+$3::interval)",
+          [order.business_id, planCode, '1 ' + interval],
+        );
+      }
     }
 
     await client.query(

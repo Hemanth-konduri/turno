@@ -30,7 +30,8 @@ export class PlanLimitsService {
        FROM business_subscriptions bs
        JOIN platform_plans pp ON pp.code = bs.plan_code
        WHERE bs.business_id = $1
-         AND bs.status IN ('trialing','active','past_due')
+         AND bs.status IN ('trialing','active')
+         AND (bs.current_period_end > now() OR (bs.current_period_end IS NULL AND pp.price_minor=0))
        LIMIT 1`,
       [businessId],
     );
@@ -71,6 +72,7 @@ export class PlanLimitsService {
     businessId: string,
     metric: 'branches' | 'providers' | 'bookings_per_month',
   ): Promise<void> {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['plan-limit:' + businessId + ':' + metric]);
     const plan = await this.getEffectivePlan(client, businessId);
     const limitVal = plan.limits[metric];
     if (typeof limitVal !== 'number') return;

@@ -3,7 +3,17 @@ import { redirect } from 'next/navigation';
 import { session, upstream } from '@/lib/portal-server';
 import { BusinessOnboarding } from '@/components/auth/BusinessOnboarding';
 import styles from '@/components/auth/business-onboarding.module.css';
+import { OwnerActivation } from '@/components/auth/OwnerActivation';
 import { Correction } from '@/components/auth/Correction';
+const updateLabels: Record<string, string> = {
+  'application.submitted': 'Application submitted',
+  'application.resubmitted': 'Corrections submitted',
+  'application.changes_required': 'Changes requested',
+  'application.approved': 'Application approved',
+  'application.activated': 'Owner passkey activated',
+  'application.suspended': 'Application suspended',
+};
+
 export default async function Page() {
   if (!(await session('customer'))) redirect('/business/verify?next=/business/status');
   const r = await upstream('/business-applications/mine', 'customer');
@@ -15,6 +25,9 @@ export default async function Page() {
     status: string;
     status_reason: string;
     host: string;
+    owner_status: string | null;
+    created_at: string;
+    updates: { id: string; event_type: string; created_at: string }[];
     document_types: string[];
     rejected_documents: { doc_type: string; rejection_reason: string }[];
   }[] = await r.json();
@@ -35,17 +48,17 @@ export default async function Page() {
           ) : business.status === 'approved' ? (
             <>
               <p className={styles.kicker}>Approved</p>
-              <p className={styles.description}>Your business is approved. Set up your workspace to get started.</p>
-              <ol>
-                <li>Open the activation link from Turno and register your owner passkey. If you haven’t received the link, ask the Turno team to send it.</li>
-                <li>Sign in to your workspace once the passkey is set up.</li>
-                <li>Confirm your branch details and opening hours, add your team, and configure your services, prices, and availability.</li>
-                <li>Check your customer booking page and confirm that customers can find the services and times you’ve set up.</li>
-              </ol>
-              <div className={styles.actions}>
-                <Link className={styles.primary} href={'/business/login?slug=' + encodeURIComponent(business.slug)}>Sign in to workspace</Link>
-                <Link className={styles.secondary} href={'/book/' + encodeURIComponent(business.slug)}>View booking page</Link>
-              </div>
+              {business.owner_status === 'invited' ? (
+                <>
+                  <p className={styles.description}>Verify your owner email and register a passkey to open your workspace. You can start here using the account you applied with.</p>
+                  <OwnerActivation id={business.id} />
+                </>
+              ) : (
+                <>
+                  <p className={styles.description}>Use your passkey to sign in and continue the workspace setup checklist.</p>
+                  <Link className={styles.primary} href={'/business/login?slug=' + encodeURIComponent(business.slug)}>Sign in to workspace</Link>
+                </>
+              )}
             </>
           ) : business.status === 'rejected' ? (
             <>
@@ -57,7 +70,7 @@ export default async function Page() {
                   <p>{doc.rejection_reason}</p>
                 </div>
               ))}
-              <Correction id={business.id} documentTypes={business.document_types} />
+              <Correction id={business.id} documentTypes={business.document_types} requiredTypes={(business.rejected_documents ?? []).map((doc) => doc.doc_type)} />
             </>
           ) : (
             <>
@@ -65,6 +78,17 @@ export default async function Page() {
               {business.status_reason && <p>{business.status_reason}</p>}
             </>
           )}
+          <section className={styles.history} aria-label="Application activity">
+            <h3>Application activity</h3>
+            <ul>
+              {(business.updates?.length ? business.updates : [{ id: business.id, event_type: 'application.submitted', created_at: business.created_at }]).map((update) => (
+                <li key={update.id}>
+                  <span>{updateLabels[update.event_type]}</span>
+                  <time dateTime={update.created_at}>{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(update.created_at))}</time>
+                </li>
+              ))}
+            </ul>
+          </section>
         </article>
       ))}
       {!rows.length && <Link className={styles.primary} href="/business/apply">Start an application</Link>}

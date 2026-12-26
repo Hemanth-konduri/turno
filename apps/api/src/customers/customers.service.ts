@@ -13,7 +13,7 @@ export class CustomersService {
     return this.db.withUserTransaction(userId, async (client) => {
       const result = await client.query<{ business_id: string }>(
         `SELECT f.business_id FROM customer_favourites f JOIN businesses b ON b.id=f.business_id
-         WHERE f.user_id=$1 AND b.status='approved' AND b.deleted_at IS NULL ORDER BY f.created_at DESC`,
+         WHERE f.user_id=$1 AND b.status='approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false' AND b.deleted_at IS NULL ORDER BY f.created_at DESC`,
         [userId],
       );
       return result.rows.map((row) => row.business_id);
@@ -31,7 +31,7 @@ export class CustomersService {
       if (saved) {
         const result = await client.query(
           `INSERT INTO customer_favourites(user_id,business_id)
-           SELECT $1,id FROM businesses WHERE id=$2 AND status='approved' AND deleted_at IS NULL
+           SELECT $1,id FROM businesses WHERE id=$2 AND status='approved' AND settings->>'websitePublished' IS DISTINCT FROM 'false' AND deleted_at IS NULL
            ON CONFLICT(user_id,business_id) DO UPDATE SET business_id=excluded.business_id`,
           [userId, businessId],
         );

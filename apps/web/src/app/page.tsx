@@ -2,21 +2,23 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { BusinessPublicProfileDto } from '@turno/shared';
 import { publicOrigin, session } from '@/lib/portal-server';
-import { BusinessStorefront } from '@/components/customer/BusinessStorefront';
+import { TenantWebsite, websiteTheme } from '@/components/business/TenantWebsite';
 import { CustomerLandingPage } from '@/components/customer/CustomerLandingPage';
 import type { MarketplaceBusinessCard } from '@/components/customer/ExploreDirectory';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LandingPage() {
-  const host = (await headers()).get('host');
+  const requestHeaders = await headers();
+  const host = requestHeaders.get('host');
   const publicUrl = publicOrigin();
   const api = process.env.INTERNAL_API_URL || 'http://127.0.0.1:4000';
 
   if (host && host !== new URL(publicUrl).host) {
+    const edgeProof = requestHeaders.get('x-turno-domain-edge');
     const mapped = await fetch(
       api + '/marketplace/resolve-host?host=' + encodeURIComponent(host),
-      { cache: 'no-store' },
+      { cache: 'no-store', headers: edgeProof ? { 'x-turno-domain-edge': edgeProof } : undefined },
     );
     if (mapped.status === 404) notFound();
     if (!mapped.ok) throw new Error('Website lookup unavailable.');
@@ -27,15 +29,23 @@ export default async function LandingPage() {
     );
     if (!profile.ok) notFound();
     const business = (await profile.json()) as BusinessPublicProfileDto;
-    return (
-      <BusinessStorefront
-        business={business}
-        user={null}
-        dependents={[]}
-        loginOrigin={publicUrl}
-        customHostMode
-      />
-    );
+    const defaultBranch = business.branches[0];
+    return <TenantWebsite
+      data={{
+        name: business.name,
+        category: business.categoryCode,
+        tagline: business.tagline,
+        coverUrl: business.coverUrl,
+        logoUrl: business.logoUrl,
+        location: [defaultBranch?.addressLine1, defaultBranch?.city].filter(Boolean).join(', '),
+        contactPhone: business.contactPhone,
+        services: business.services.map((service) => service.name),
+        people: business.providers.map((provider) => provider.displayName),
+        plans: business.membershipPlans?.map((plan) => plan.name) ?? [],
+      }}
+      theme={websiteTheme(business.brand.website)}
+      bookingUrl={publicUrl + '/book/' + encodeURIComponent(business.slug)}
+    />;
   }
 
   const user = await session('customer');

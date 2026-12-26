@@ -535,6 +535,7 @@ export default function Workspace({
                     Appointments <b>{metrics.todayAppointments} open</b>
                   </a>
                   <a href="#live-queue">{metrics.waitingInQueue} in queue</a>
+                  {management && <><a href="/business/workspace/setup">Workspace setup</a><a href="/business/workspace/website">Website</a><a href="/business/workspace/billing">Billing</a></>}
                   <a href="#services">
                     {serviceCount} active{' '}
                     {serviceCount === 1 ? 'service' : 'services'}

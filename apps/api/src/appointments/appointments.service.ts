@@ -103,12 +103,12 @@ export class AppointmentsService {
 
       const bizRes = await client.query<{
         status: string;
-        settings: { holdDurationMinutes?: number };
+        settings: { holdDurationMinutes?: number; websitePublished?: boolean };
       }>(`SELECT status, settings FROM businesses WHERE id = $1`, [
         input.businessId,
       ]);
       const biz = bizRes.rows[0];
-      if (!biz || biz.status !== 'approved') {
+      if (!biz || biz.status !== 'approved' || biz.settings?.websitePublished === false) {
         throw new NotFoundException('Business is not available for booking.');
       }
 
@@ -779,8 +779,8 @@ export class AppointmentsService {
       const hospital = (await client.query(`SELECT br.timezone FROM business_branches br JOIN businesses b ON b.id=br.business_id
         JOIN provider_profiles p ON p.business_id=b.id WHERE br.id=$1 AND b.id=$2 AND p.id=$3 AND b.category_code='hospital'
         FOR UPDATE OF p`,[input.branchId,businessId,input.providerId])).rows[0];
+      await this.planLimits.assertWithinLimit(client,businessId,'bookings_per_month');
       if (hospital) {
-        await this.planLimits.assertWithinLimit(client,businessId,'bookings_per_month');
         const date = new Intl.DateTimeFormat('sv-SE',{timeZone:hospital.timezone}).format(startDate);
         const { slots } = await this.scheduling.getProviderSlots({
           providerId:input.providerId, branchId:input.branchId, serviceId:input.serviceId, date, includeWalkinReserved:true,

@@ -61,3 +61,58 @@ test('approval blocks rejected, replacement-pending and expired evidence, then i
   assert.ok(writes.some((sql) => sql.includes('INSERT INTO owner_activations')));
 });
 
+
+const { BusinessesService } = await tsImport('../src/businesses/businesses.service.ts', import.meta.url);
+
+test('owner submits all rejected replacements in one review cycle', async () => {
+  const writes = [];
+  const client = { async query(sql, args) {
+    if (sql.includes('FOR UPDATE')) return { rowCount: 1 };
+    if (sql.includes('DISTINCT ON')) return { rows: [
+      { doc_type: 'registration', status: 'rejected' },
+      { doc_type: 'owner_identity', status: 'rejected' },
+    ] };
+    writes.push({ sql, args });
+    return { rowCount: 1 };
+  } };
+  const service = new BusinessesService({
+    withServiceTransaction: (callback) => callback(client),
+  }, { writeAuditLog: async () => {} });
+  const pdf = Buffer.from('%PDF-1.4').toString('base64');
+  const body = { id: 'studio', note: 'Updated copies', documents: { registration: pdf } };
+  await assert.rejects(service.revise('owner', body), /Replace every document/);
+  assert.equal(writes.length, 0);
+  await service.revise('owner', { ...body, documents: { ...body.documents, owner_identity: pdf } });
+  assert.equal(writes.filter(({ sql }) => sql.includes('INSERT INTO verification_documents')).length, 2);
+  assert.equal(writes.filter(({ sql }) => sql.includes("status='pending_review'")).length, 1);
+  assert.equal(writes.filter(({ sql }) => sql.includes('application.resubmitted')).length, 1);
+});
+
+test('activation recovery requires the invited owner of an approved workspace', async () => {
+  let eligible = false;
+  const writes = [];
+  const service = new BusinessesService({
+    withServiceTransaction: (callback) => callback({
+      async query(sql, args) {
+        if (sql.includes('FOR UPDATE')) {
+          assert.match(sql, /owner_user_id=\$2/);
+          assert.match(sql, /status='approved'/);
+          assert.match(sql, /m.status='invited'/);
+          return eligible && args[1] === 'owner'
+            ? { rowCount: 1, rows: [{ slug: 'test-studio' }] }
+            : { rowCount: 0 };
+        }
+        writes.push(args);
+        return { rowCount: 1 };
+      },
+    }),
+  });
+  await assert.rejects(service.ownerActivation('owner', 'studio'), /unavailable/);
+  eligible = true;
+  await assert.rejects(service.ownerActivation('other', 'studio'), /unavailable/);
+  assert.equal(writes.length, 0);
+  const { path } = await service.ownerActivation('owner', 'studio');
+  assert.match(path, /^\/business\/activate\?slug=test-studio#/);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][1].length, 32);
+});

@@ -63,8 +63,10 @@ export class SchedulingService {
       }>(
         `SELECT business_id, timezone, operating_hours,
           EXISTS(SELECT 1 FROM availability_rules WHERE branch_id=$1 AND provider_id=$2) AS custom_schedule
-          FROM business_branches WHERE id = $1 AND status = 'active'`,
-        [params.branchId,params.providerId],
+          FROM business_branches br WHERE id = $1 AND status = 'active'
+            AND ($3::boolean OR EXISTS (SELECT 1 FROM businesses b WHERE b.id=br.business_id
+              AND b.status='approved' AND b.deleted_at IS NULL AND b.settings->>'websitePublished' IS DISTINCT FROM 'false'))`,
+        [params.branchId,params.providerId,Boolean(transaction)],
       );
       const branch = branchRes.rows[0];
       if (!branch) {
