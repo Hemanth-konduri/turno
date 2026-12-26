@@ -1,0 +1,30 @@
+{
+  "name": "turno",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multi-Service Appointment, Queue & Membership SaaS Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@turno/api",
+    "dev:api": "npm run dev --workspace=@turno/api",
+    "dev:web": "npm run dev --workspace=@turno/web",
+    "build": "npm run build --workspace=@turno/shared && npm run build --workspace=@turno/api && npm run build --workspace=@turno/web",
+    "typecheck": "npm run typecheck --workspace=@turno/shared && npm run typecheck --workspace=@turno/api && npm run typecheck --workspace=@turno/web",
+    "test": "npm test --workspace=@turno/shared && npm test --workspace=@turno/api",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:seed": "node db/seed.mjs",
+    "db:migrate:auth": "node db/migrate-auth.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
+  }
+}

@@ -1,0 +1,281 @@
+.bw-location {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f6f7f5;
+  border-radius: 15px;
+  padding: 12px;
+}
+.bw-location i {
+  background: #d7ff76;
+  border-radius: 10px;
+}
+.bw .ad-feature h2 {
+  font-size: clamp(29px, 2.7vw, 44px);
+}
+.bw .ad-feature h2 + p {
+  margin-top: 8px;
+}
+.bw .ad-row {
+  grid-template-columns: 1.5fr 1.1fr 0.85fr 1fr 14px;
+}
+.bw .ad-name small {
+  font-size: 11px;
+}
+.bw .ad-tag {
+  font-size: 12px;
+}
+.bw .ad-tag.checked_in,
+.bw .ad-tag.completed {
+  background: #e4fab8;
+}
+.bw .ad-tag.in_progress {
+  background: #e7e0fe;
+}
+.bw .ad-tag.cancelled {
+  background: #ffe3dd;
+}
+.bw .ad-tasks > a:not(.ad-btn) {
+  padding-block: 18px;
+}
+.bw .ad-tasks [role='alert'] {
+  color: white;
+}
+.bw .ad-tasks [role='alert'] button {
+  color: #111;
+}
+.bw .ad-stat:last-child {
+  background: var(--ink);
+}
+.bw .ad-top {
+  padding-block: 22px;
+}
+.bw .bw-panel {
+  padding: clamp(15px, 2vw, 32px);
+}
+.bw-panel nav {
+  padding: 8px;
+  border-radius: 17px;
+  background: #f4f5f2;
+  border: 0;
+  gap: 5px;
+}
+.bw-panel nav button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.bw-panel nav button[aria-pressed='true']:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--lime);
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.bw-panel button {
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 580;
+}
+.bw-panel button:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px #a7c86166;
+}
+.bw-panel input:not([type='checkbox'], [type='radio']),
+.bw-panel textarea,
+.bw-panel select,
+.bw-activity input {
+  background: #f7f8f5;
+  border: 1px solid #e5e8e1;
+  border-radius: 12px;
+  max-width: 100%;
+  font-weight: 500;
+  color: var(--ink);
+}
+.bw .bw-panel input.bg-transparent {
+  background: transparent;
+  border: none;
+}
+.bw .bw-panel input[type='checkbox'],
+.bw .bw-panel input[type='radio'] {
+  accent-color: #141511;
+}
+.bw .bw-panel h2 {
+  font-size: 23px;
+  letter-spacing: -0.045em;
+}
+.bw .bw-panel h3 {
+  font-weight: 660;
+  letter-spacing: -0.03em;
+}
+.bw-panel article {
+  border-color: var(--line);
+}
+.bw-panel article:hover {
+  background: #fafbf8;
+}
+.bw-panel dialog {
+  width: min(640px, 94vw);
+  height: auto;
+  max-height: 90dvh;
+  margin: auto;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+}
+.bw-panel p[role='alert'] {
+  color: #952d32;
+}
+.bw .bw-activity section {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.bw-activity h3 {
+  font-size: 17px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.bw-distribution {
+  display: grid;
+  grid-template-columns: 1fr 2fr 40px;
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+}
+.bw-distribution strong {
+  text-align: right;
+}
+.bw-progress,
+.bw-loading {
+  background: #f2f5ea;
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 14px;
+}
+.bw .bw-panel .bw-loading {
+  background: linear-gradient(100deg, #f5f6f3, #e9ede5, #f5f6f3);
+  background-size: 200%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bw-panel,
+  .bw-activity {
+    animation: ad-in 0.25s ease-out;
+  }
+  .bw-progress,
+  .bw-loading {
+    animation: bw-load 1.5s linear infinite;
+  }
+  @keyframes bw-load {
+    to {
+      background-position: 200%;
+    }
+  }
+}
+@media (max-width: 980px) {
+  .bw .ad-title {
+    max-width: 40vw;
+  }
+}
+@media (max-width: 760px) {
+  .bw .ad-title {
+    max-width: none;
+  }
+  .bw .ad-title p {
+    display: block;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bw .ad-row {
+    grid-template-columns: 1fr auto 14px;
+  }
+  .bw-panel :is(select, input, textarea) {
+    font-size: 16px;
+  }
+  .bw-panel label {
+    max-width: 100%;
+  }
+  .bw .ad-stat {
+    padding: 14px;
+  }
+  .bw .ad-top {
+    padding-block: 13px;
+  }
+  .bw-panel nav button {
+    font-size: 12px;
+    padding-inline: 11px;
+  }
+  .bw .bw-panel h2 {
+    font-size: 20px;
+  }
+  .bw .ad-actions {
+    gap: 8px;
+  }
+  .bw .ad-feature .ad-btn {
+    padding-inline: 12px;
+  }
+  .bw .ad-strip > div {
+    min-width: 0;
+  }
+  .bw .ad-filter {
+    flex: 1 1 100%;
+  }
+  .bw .bw-panel button {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .bw .ad-pills button {
+    min-height: 42px;
+  }
+}
+
+.bw .ad-tasks select {
+  color: white;
+  background: #282a26;
+  border: 1px solid #454841;
+  border-radius: 12px;
+  padding: 11px 12px;
+  width: 100%;
+  font-size: 16px;
+}
+.bw .bw-totals > div {
+  border: 0;
+  padding: 18px;
+  border-radius: 18px;
+  background: #f4f6f2;
+  display: grid;
+  gap: 5px;
+}
+.bw .bw-totals > div:last-child {
+  background: #111310;
+  color: white;
+}
+.bw .bw-totals > div:last-child strong {
+  color: var(--lime);
+}
+.bw .bw-totals strong {
+  font-weight: 620;
+  font-size: 28px;
+  letter-spacing: -0.05em;
+}
+.bw .bw-panel nav button {
+  min-height: 44px;
+}
+.bw .ad-live {
+  text-transform: capitalize;
+}
+.bw .ad-tasks .bw-loading {
+  color: white;
+  background: #242623;
+}
+@media (min-width: 761px) {
+  .bw-time {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .bw .bw-panel .bw-totals > div {
+    padding: 14px;
+  }
+}

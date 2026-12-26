@@ -1,0 +1,340 @@
+.tr .queue-preview {
+  --ocean: #005e91;
+  --deep: #09283b;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  align-items: center;
+  width: min(91%, 1500px);
+  padding: clamp(40px, 5vw, 85px) 6%;
+  border-radius: clamp(17px, 1.7vw, 28px);
+  background: linear-gradient(120deg, #e4f6ff 2%, #bfe8ff 48%, #70c7fa 100%);
+  color: var(--deep);
+}
+.queue-preview:before,
+.queue-preview:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 47%;
+  left: 76%;
+  border-radius: 50%;
+  width: 47%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fff9;
+  box-shadow:
+    0 0 0 36px #ffffff25,
+    0 0 0 75px #ffffff16;
+}
+.queue-preview:after {
+  width: 37%;
+  background: #ffffff24;
+  box-shadow: none;
+}
+.qp-label,
+.qp-top,
+.qp-top span,
+.qp-copy li,
+.qp-controls,
+.qp-update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.qp-label {
+  font-size: 14px;
+  font-weight: 750;
+  color: #004e79;
+}
+.qp-label span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #00866d;
+  box-shadow: 0 0 0 5px #0caa7d24;
+  margin-left: 5px;
+}
+.tr .qp-copy h2 {
+  font-size: clamp(42px, 4.9vw, 80px);
+  color: #060f18;
+  line-height: 1.04;
+  margin: 20px 0;
+}
+.tr .qp-copy p {
+  font-size: clamp(16px, 1.33vw, 21px);
+  color: #214360;
+  max-width: 35ch;
+}
+.qp-copy ul {
+  display: grid;
+  gap: 15px;
+  margin: 28px 0 32px;
+  max-width: 440px;
+  list-style: none;
+}
+.qp-copy li {
+  gap: 14px;
+  font-size: clamp(15px, 1.12vw, 18px);
+  line-height: 1.45;
+}
+.qp-copy li svg {
+  flex-shrink: 0;
+  width: 21px;
+  color: var(--ocean);
+}
+.tr .qp-copy .tr-blue {
+  padding-inline: 23px;
+  gap: 16px;
+  font-size: 16px;
+}
+.qp-panel {
+  width: 100%;
+  max-width: 450px;
+  justify-self: center;
+  min-width: 0;
+}
+.qp-pass {
+  --accent: var(--ocean);
+  --wash: #e8f5ff;
+  --line-fill: #67bce9;
+  background: white;
+  border-radius: 24px;
+  padding: clamp(20px, 2.1vw, 34px);
+  box-shadow:
+    0 22px 50px #00497c22,
+    0 4px 12px #00497c0a;
+  font-variant-numeric: tabular-nums;
+}
+.qp-pass[data-called='true'] {
+  --accent: #006450;
+  --wash: #d7f8e8;
+  --line-fill: #42bd9c;
+}
+.qp-top {
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 750;
+}
+.qp-top span:last-child {
+  font-size: 12px;
+  font-weight: 650;
+  color: #496073;
+  background: #f0f4f7;
+  padding: 6px 10px;
+  border-radius: 22px;
+}
+.qp-token {
+  text-align: center;
+  color: #526376;
+  font-size: 14px;
+  margin: 24px 0 21px;
+}
+.qp-token strong {
+  display: block;
+  font-size: clamp(60px, 5.7vw, 88px);
+  letter-spacing: -0.07em;
+  color: var(--deep);
+  line-height: 1.05;
+}
+.qp-line {
+  display: flex;
+  list-style: none;
+  margin: 0 -4% 22px;
+  padding: 0;
+}
+.qp-line li {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: #536779;
+  font-size: 13px;
+  font-weight: 600;
+}
+.qp-line li:not(:first-child):before {
+  content: '';
+  position: absolute;
+  right: 50%;
+  top: 12px;
+  width: 100%;
+  height: 3px;
+  background: #e3ebf1;
+  z-index: -1;
+  transition: background 0.5s;
+}
+.qp-line span {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #edf2f7;
+  border: 3px solid white;
+  color: white;
+  transition: background 0.4s;
+}
+.qp-line li[data-state='done'] span,
+.qp-line li[data-state='done']:before,
+.qp-line li[data-state='current']:before {
+  background: var(--line-fill);
+}
+.qp-line li[data-state='current'],
+.qp-line li:last-child {
+  color: var(--accent);
+  font-weight: 800;
+}
+.qp-line li[data-state='current'] span {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--wash);
+}
+.qp-line li:last-child span {
+  outline: 2px solid var(--accent);
+}
+.qp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px dashed #bdcfdb;
+  padding: 23px 0;
+  text-align: center;
+  position: relative;
+}
+.qp-stats div {
+  font-size: clamp(12px, 0.97vw, 15px);
+  color: #516376;
+}
+.qp-stats div + div {
+  border-left: 1px solid #e0e8f0;
+}
+.qp-stats strong {
+  display: block;
+  font-size: clamp(20px, 1.7vw, 26px);
+  color: var(--deep);
+  margin-top: 4px;
+  animation: qp-tick 0.5s ease-out;
+}
+.qp-update {
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 14px;
+  padding: 14px 18px;
+  gap: 15px;
+  transition: background 0.4s;
+}
+.qp-update span {
+  display: block;
+  font-size: 14px;
+}
+.qp-update svg {
+  animation: qp-tick 0.55s ease-out;
+}
+.qp-controls {
+  margin-top: 14px;
+  justify-content: center;
+  gap: 18px;
+}
+.tr .qp-controls button {
+  font-size: 14px;
+  color: #063954;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.tr .qp-controls button:enabled:hover {
+  color: black;
+  text-decoration: underline;
+}
+.qp-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@keyframes qp-tick {
+  from {
+    transform: translateY(7px);
+    opacity: 0.2;
+  }
+}
+@media (max-width: 1000px) {
+  .tr .queue-preview {
+    padding: 42px 4%;
+    gap: 4%;
+  }
+  .qp-top {
+    font-size: 14px;
+  }
+  .qp-top span {
+    gap: 5px;
+  }
+  .qp-top span:last-child {
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px) {
+  .tr .queue-preview {
+    grid-template-columns: 1fr;
+    gap: 34px;
+    padding: 36px 6% 22px;
+    background: linear-gradient(160deg, #e4f6ff, #bfe8ff 50%, #70c7fa);
+  }
+  .queue-preview:before,
+  .queue-preview:after {
+    top: 75%;
+    left: 50%;
+    width: 90%;
+  }
+  .qp-copy {
+    max-width: 450px;
+    justify-self: center;
+  }
+  .qp-copy ul {
+    margin: 20px 0 24px;
+  }
+  .tr .qp-copy h2 {
+    font-size: clamp(35px, 8.3vw, 46px);
+  }
+  .qp-controls {
+    gap: 9px;
+  }
+  .qp-update {
+    padding: 13px;
+    gap: 10px;
+  }
+  .qp-line li {
+    font-size: 12px;
+  }
+}
+@media (max-width: 410px) {
+  .tr .queue-preview {
+    padding-inline: 4%;
+  }
+  .qp-pass {
+    padding: 16px;
+  }
+  .qp-stats div {
+    font-size: 11px;
+  }
+  .qp-controls {
+    gap: 6px;
+  }
+  .tr .qp-controls button {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .qp-top span:last-child {
+    padding-inline: 7px;
+  }
+  .qp-update span {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-preview * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.next-dev/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+*.log
+.DS_Store
+Mansion/
+NightPassage/

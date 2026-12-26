@@ -1,0 +1,341 @@
+.ac {
+  display: grid;
+  grid-template-columns: minmax(240px, 26%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 60px);
+  max-width: 1190px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.ac aside,
+.ac article,
+.ac details,
+.ac-body > form,
+.ac button.ac-request {
+  padding: clamp(18px, 2.2vw, 30px);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 8px 30px #163c5807;
+}
+.ac aside {
+  padding: 14px;
+}
+.ac aside .ac-person {
+  padding: 10px 6px 22px;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 14px;
+}
+.ac-person,
+.ac-row,
+.ac-actions,
+.ac nav a,
+.ac summary,
+.ac-body a,
+.ac label.ac-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ac-row,
+.ac-actions {
+  flex-wrap: wrap;
+}
+.ac-row,
+.ac label.ac-toggle {
+  justify-content: space-between;
+}
+.ac-person > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #d4efff;
+  color: var(--blue);
+  font-weight: 750;
+}
+.ac p,
+.ac-toggle > span {
+  font-size: 14px;
+  color: #486579;
+  line-height: 1.6;
+}
+.ac strong {
+  display: block;
+  font-weight: 680;
+  color: var(--ink);
+}
+.ac nav,
+.ac-body,
+.ac form,
+.ac article,
+.ac details[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.ac nav {
+  gap: 4px;
+}
+.ac nav a,
+.ac button,
+.ac input,
+.ac select,
+.ac textarea {
+  border-radius: 13px;
+  padding: 13px 16px;
+  min-height: 46px;
+  font-size: 15px;
+  transition: background 0.18s;
+}
+.ac nav a svg:last-child {
+  margin-left: auto;
+}
+.ac nav a:hover,
+.ac button.soft,
+.ac button.ac-request[aria-pressed='true'],
+.ac button.ac-request:hover {
+  background: #eaf7ff;
+  color: var(--blue);
+}
+.ac nav a[aria-current],
+.ac button {
+  color: white;
+  background: var(--blue);
+  font-weight: 650;
+}
+.ac button {
+  justify-self: start;
+  padding-inline: 22px;
+}
+.ac button:hover {
+  background: #074770;
+  color: white;
+}
+.ac button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ac button.remove,
+.ac [role='alert'] {
+  color: #9b2942;
+  background: #fff0f2;
+}
+.ac [role='status'],
+.ac [role='alert'] {
+  padding: 15px;
+  border-radius: 13px;
+}
+.ac [role='status'] {
+  background: #e4faf2;
+  color: #13553d;
+}
+.ac-body > header {
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 96% 0%, #8dd5ff, transparent 54%),
+    linear-gradient(110deg, #c1e9ff, #edf9ff);
+  padding: clamp(22px, 3vw, 40px);
+}
+.ac h1,
+.ac h2 {
+  font-weight: 740;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+.ac h1 {
+  font-size: clamp(32px, 4vw, 52px);
+  margin: 6px 0 10px;
+}
+.ac h2 {
+  font-size: 23px;
+}
+.ac header p {
+  font-size: 16px;
+  color: #224761;
+}
+.ac small {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+  color: var(--blue);
+  font-weight: 700;
+}
+.ac-body a {
+  color: var(--blue);
+  font-weight: 650;
+  gap: 4px;
+}
+.ac-body a:hover {
+  text-decoration: underline;
+}
+.ac input,
+.ac select,
+.ac textarea {
+  border: 1px solid #cbdfea;
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 480;
+  color: var(--ink);
+}
+.ac :focus-visible {
+  outline: 3px solid #248ed2;
+  outline-offset: 3px;
+}
+.ac label {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+  min-width: 0;
+}
+.ac-fields,
+.ac-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.ac-filters {
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 10px;
+}
+.ac label.ac-toggle {
+  border-top: 1px solid var(--edge);
+  cursor: pointer;
+  padding-top: 18px;
+  font-weight: 500;
+}
+.ac-toggle strong {
+  font-size: 17px;
+}
+.ac input[role='switch'] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 48px;
+  min-height: 28px;
+  height: 28px;
+  border: 0;
+  background: #889dab;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 20px;
+}
+.ac input[role='switch']:checked {
+  background: var(--blue);
+}
+.ac input[role='switch']:before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: white;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.ac input[role='switch']:checked:before {
+  left: 24px;
+}
+.ac summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ac summary div:first-child {
+  flex: 1;
+}
+.ac summary div:nth-child(2) {
+  text-align: right;
+}
+.ac details[open] summary svg {
+  transform: rotate(90deg);
+}
+.ac details[open] > p,
+.ac details .ac-actions {
+  margin-top: 16px;
+}
+.ac button.ac-request {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--blue);
+  text-align: left;
+  gap: 12px;
+}
+.ac-message {
+  padding: 16px;
+  background: #f3f7fa;
+  border-radius: 14px;
+  width: fit-content;
+  max-width: 92%;
+}
+.ac-message p {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.ac-message[data-own='true'] {
+  justify-self: end;
+  background: #ddf3ff;
+}
+@media (max-width: 900px) {
+  .ac {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ac aside {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+  .ac aside .ac-person {
+    display: none;
+  }
+  .ac nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ac nav a {
+    justify-content: center;
+    background: #f3f8fc;
+    gap: 6px;
+    padding: 10px 3px;
+  }
+  .ac nav a svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .ac-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ac-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-filters input:first-child {
+    grid-column: 1/-1;
+  }
+  .ac nav a {
+    flex-direction: column;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .ac summary {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .ac button {
+    padding-inline: 15px;
+  }
+  .ac summary p {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac * {
+    transition: none !important;
+  }
+}

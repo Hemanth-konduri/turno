@@ -1,0 +1,275 @@
+.ta {
+  --accent: #0063ad;
+  --side: 91%;
+  background:
+    radial-gradient(
+      ellipse 57% 95% at var(--side) 81%,
+      #89d1ff,
+      #d6f2ff 52%,
+      transparent 100%
+    ),
+    #fbfdff;
+  color: #09283b;
+  min-height: 100svh;
+  font:
+    500 16px/1.5 'Turno Sans',
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.ta-business {
+  --side: 9%;
+  --accent: #006991;
+}
+.ta header,
+.ta main {
+  width: min(89%, 1500px);
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ta header {
+  height: 90px;
+  position: relative;
+  z-index: 1;
+}
+.ta a,
+.ta button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+  min-height: 40px;
+  transition: 0.2s;
+}
+.ta a:hover,
+.ta button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ta header a {
+  color: inherit;
+}
+.ta .ta-brand {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.075em;
+  text-decoration: none;
+}
+.ta-brand i {
+  border: 8px solid #0088de;
+  width: 27px;
+  height: 27px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-15deg);
+}
+.ta-brand span {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  border-left: 1px solid #a8c5d5;
+  padding-left: 12px;
+  margin-left: 5px;
+}
+.ta main {
+  min-height: calc(100svh - 90px);
+  position: relative;
+}
+.ta-business main {
+  flex-direction: row-reverse;
+}
+.ta section {
+  width: min(42%, 460px);
+  margin-inline: 5%;
+  padding: 42px 0 86px;
+  overflow-wrap: anywhere;
+}
+.ta-art {
+  width: 50%;
+  height: calc(95svh - 90px);
+  align-self: flex-end;
+  position: sticky;
+  bottom: 0;
+  pointer-events: none;
+}
+.ta-art img {
+  object-fit: contain;
+  object-position: center bottom;
+}
+.ta h1 {
+  font-size: clamp(42px, 4vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.064em;
+  font-weight: 750;
+  text-wrap: balance;
+  margin-bottom: 15px;
+}
+.ta p {
+  color: #49657a;
+  font-size: 16px;
+  line-height: 1.55;
+  margin-bottom: 24px;
+}
+.ta form label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 0;
+}
+.ta form [hidden] {
+  display: none;
+}
+.ta form :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  font:
+    500 16px 'Turno Sans',
+    sans-serif;
+  background: transparent;
+  color: #09283b;
+  border: 1px solid #98b4c6;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-top: 8px;
+  outline: none;
+}
+.ta form :is(input, textarea, select):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #0088de1c;
+}
+.ta .ta-code {
+  letter-spacing: 0.3em;
+}
+.ta-password {
+  display: block;
+  position: relative;
+}
+.ta form .ta-password input {
+  padding-right: 52px;
+}
+.ta-password button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 50px;
+  height: 100%;
+}
+.ta form button:is([type='submit'], :not([type])) {
+  background: var(--accent);
+  color: white;
+  border-radius: 12px;
+  width: 100%;
+  font-size: 16px;
+  min-height: 54px;
+  margin-top: 26px;
+  gap: 12px;
+}
+.ta form button:is([type='submit'], :not([type])):hover {
+  background: #004e87;
+  text-decoration: none;
+}
+.ta button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ta .ta-line,
+.ta-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  gap: 4px;
+}
+.ta-switch {
+  text-align: center;
+  border-top: 1px solid #d2e2ea;
+  margin-top: 22px;
+  padding-top: 18px;
+  color: #486177;
+  font-size: 15px;
+}
+.ta p[role='alert'] {
+  color: #a32929;
+  font-size: 14px;
+  margin: 16px 0 0;
+}
+.ta-review > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid #d2e2ea;
+}
+.ta-review dt {
+  flex: none;
+}
+.ta-review dd {
+  text-align: right;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ta section,
+  .ta h1,
+  .ta-art {
+    animation: ta-in 0.46s ease-out;
+  }
+  @keyframes ta-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+@media (max-width: 1000px) {
+  .ta section {
+    width: 48%;
+    margin-inline: 1%;
+  }
+}
+@media (max-width: 760px) {
+  .ta {
+    background:
+      radial-gradient(ellipse 100% 46% at 50% 100%, #ade1ff, transparent),
+      #fbfdff;
+  }
+  .ta main,
+  .ta-business main {
+    flex-direction: column;
+    min-height: calc(100svh - 72px);
+  }
+  .ta header {
+    height: 72px;
+  }
+  .ta .ta-brand {
+    font-size: 26px;
+  }
+  .ta-brand span {
+    font-size: 12px;
+    margin: 0;
+    padding-left: 7px;
+  }
+  .ta header a {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .ta section {
+    width: min(100%, 460px);
+    margin: auto;
+    padding: 40px 0 28px;
+  }
+  .ta-art {
+    position: relative;
+    width: 100%;
+    height: clamp(210px, 35svh, 340px);
+  }
+  .ta h1 {
+    font-size: 40px;
+  }
+  .ta-links a {
+    font-size: 13px;
+  }
+}

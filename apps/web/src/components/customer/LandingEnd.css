@@ -1,0 +1,463 @@
+.tr .le-invite {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(91%, 1500px);
+  border-radius: 28px;
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  align-items: center;
+  gap: 7%;
+  padding: clamp(48px, 6vw, 98px) 6%;
+  background: linear-gradient(112deg, #082d47 12%, #064c78 60%, #108bcc);
+  color: white;
+}
+.le-invite:before,
+.le-invite:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 62%;
+  aspect-ratio: 1;
+  border: 1px solid #c5eeff40;
+  border-radius: 50%;
+  top: -38%;
+  right: -18%;
+  box-shadow:
+    0 0 0 54px #b7eeff0d,
+    0 0 0 105px #b7eeff0a;
+}
+.le-invite:after {
+  width: 30%;
+  right: 16%;
+  top: 58%;
+}
+.le-pitch small {
+  color: #9cdcff;
+}
+.tr .le-pitch h2 {
+  font-size: clamp(48px, 5.1vw, 82px);
+  line-height: 1.02;
+}
+.tr .le-pitch p {
+  color: #def3ff;
+  font-size: clamp(17px, 1.35vw, 21px);
+  max-width: 37ch;
+  min-height: 4.65em;
+  margin: 20px 0 10px;
+}
+.le-switch {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 34px;
+}
+.tr .le-switch button {
+  border-radius: 26px;
+  padding: 10px 16px;
+  min-height: 43px;
+  color: white;
+  font-size: 15px;
+  border: 1px solid #ffffff56;
+}
+.tr .le-switch button:is(:hover, [aria-pressed='true']) {
+  background: #d5f1ff;
+  color: #083956;
+  border-color: #d5f1ff;
+}
+.tr .le-pitch .tr-blue {
+  background: white;
+  color: #073852;
+  gap: 16px;
+  padding: 0 22px;
+}
+.tr .le-pitch .tr-blue:hover {
+  background: #e0f5ff;
+}
+.le-plan {
+  position: relative;
+  min-width: 0;
+  background: white;
+  border-radius: 24px;
+  color: #08283d;
+  padding: clamp(20px, 2.3vw, 36px) clamp(16px, 2.2vw, 34px)
+    clamp(32px, 3.5vw, 56px);
+  box-shadow: 0 25px 60px #03233f3d;
+}
+.le-plan-head,
+.le-plan-head span,
+.le-slot,
+.le-slot > div,
+.le-saved,
+.le-search,
+.le-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.le-plan-head,
+.le-slot > div,
+.le-bottom {
+  justify-content: space-between;
+}
+.le-plan-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e4edf3;
+  font-size: clamp(17px, 1.5vw, 23px);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.le-plan-head b,
+.le-slot b {
+  border-radius: 20px;
+  background: #edf3f8;
+  font-size: 12px;
+  color: #3d5a70;
+  padding: 5px 10px;
+  letter-spacing: 0;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.le-slot {
+  margin-top: 16px;
+  animation: le-arrive 0.4s backwards;
+}
+.le-slot:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.le-slot:nth-child(3) {
+  animation-delay: 0.16s;
+}
+.le-slot time {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #49647a;
+}
+.le-slot > div {
+  flex: 1;
+  padding: 15px 12px;
+  border-radius: 10px;
+  border-left: 4px solid #40b994;
+  background: #edf9f4;
+  gap: 6px;
+}
+.le-slot b {
+  background: #d1f1e4;
+  color: #0d664b;
+}
+.le-slot:nth-child(2) > div {
+  background: #e9f5ff;
+  border-color: #268fdb;
+}
+.le-slot:nth-child(2) b {
+  background: #cde9ff;
+  color: #09578f;
+}
+.le-slot:nth-child(3) > div {
+  background: #f5f1ff;
+  border-color: #9576e7;
+}
+.le-slot:nth-child(3) b {
+  background: #e7ddff;
+  color: #56379a;
+}
+.le-slot strong {
+  font-size: clamp(15px, 1.2vw, 19px);
+}
+.le-slot span span {
+  display: block;
+  font-size: 13px;
+  color: #465f72;
+  margin-top: 4px;
+}
+.le-saved {
+  position: absolute;
+  bottom: -21px;
+  right: 7%;
+  background: white;
+  box-shadow: 0 10px 26px #062c5026;
+  border-radius: 14px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.le-saved svg {
+  background: #d9f8ec;
+  color: #007555;
+  padding: 5px;
+  border-radius: 100%;
+  width: 26px;
+  height: 26px;
+}
+@keyframes le-arrive {
+  from {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+}
+.tr .le-faq {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: start;
+  gap: 8%;
+  padding: clamp(78px, 9vw, 150px) 0;
+  width: min(87%, 1320px);
+  scroll-margin-top: 16px;
+}
+.le-intro small {
+  color: #005e91;
+}
+.tr .le-intro h2 {
+  font-size: clamp(40px, 4vw, 62px);
+  color: #07283e;
+}
+.le-search {
+  border: 1px solid #d8e4ec;
+  border-radius: 14px;
+  background: #f6fafd;
+  margin-top: 28px;
+  padding: 0 16px;
+  max-width: 370px;
+  color: #44667b;
+}
+.le-search input {
+  min-width: 0;
+  font-size: 16px;
+  background: none;
+  height: 54px;
+  flex: 1;
+}
+.le-search:focus-within {
+  outline: 2px solid #0081c7;
+}
+.le-search input:focus-visible {
+  outline: none;
+}
+.le-search button {
+  height: 44px;
+}
+.le-answers {
+  border-top: 1px solid #dae4eb;
+}
+.le-question {
+  border-bottom: 1px solid #dae4eb;
+}
+.tr .le-question h3 button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 16px;
+  font-size: clamp(17px, 1.45vw, 21px);
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+  text-align: left;
+  padding: 22px 0;
+  color: #112d40;
+  font-weight: 660;
+}
+.le-question h3 svg {
+  border-radius: 50%;
+  background: #eff7fd;
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+  padding: 8px;
+  color: #005e91;
+  transition: transform 0.3s;
+}
+.le-question [aria-expanded='true'] svg {
+  color: white;
+  background: #005e91;
+  transform: rotate(45deg);
+}
+.le-answer {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.32s ease;
+}
+.le-answer[aria-hidden='true'] {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+.le-answer > div {
+  overflow: hidden;
+}
+.tr .le-answer p {
+  color: #456072;
+  max-width: 58ch;
+  margin: 0 34px 0 0;
+  font-size: 16px;
+}
+.le-answer :is(a, button),
+.le-none button {
+  color: #005e91;
+  font-weight: 700;
+  margin: 14px 0 22px;
+}
+.le-none {
+  padding-top: 22px;
+}
+.le-footer {
+  background: #07273e;
+  color: white;
+}
+.le-columns {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, 1fr);
+  gap: 32px;
+  padding: clamp(48px, 6vw, 96px) 0;
+}
+.le-footer .tr-brand i {
+  border-color: #75cfff;
+}
+.le-footer .tr-brand i:after {
+  background: #e3f8ff;
+  border-color: #07273e;
+}
+.tr .le-columns p {
+  color: #c1dbea;
+  font-size: 16px;
+  font-weight: 450;
+  margin: 16px 0;
+}
+.le-columns nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.le-columns nav strong {
+  font-size: 17px;
+  margin-bottom: 12px;
+}
+.le-columns nav :is(a, button),
+.le-bottom {
+  font-size: 15px;
+  font-weight: 480;
+  color: #c1dbea;
+  min-height: 32px;
+}
+.tr .le-footer :is(button, a):hover {
+  color: #85d7ff;
+}
+.le-directory {
+  color: #85d7ff;
+}
+.le-bottom {
+  border-top: 1px solid #ffffff30;
+  padding: 24px 0;
+}
+.le-bottom a {
+  min-height: 40px;
+  color: white;
+}
+@media (max-width: 1050px) {
+  .tr .le-invite {
+    gap: 4%;
+    padding-inline: 4%;
+  }
+  .le-slot {
+    gap: 7px;
+  }
+  .le-switch button {
+    padding-inline: 11px;
+  }
+  .le-slot > div {
+    padding: 13px 9px;
+  }
+  .le-slot b {
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+  .le-columns {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+}
+@media (max-width: 850px) {
+  .tr .le-invite,
+  .tr .le-faq {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 38px;
+  }
+  .tr .le-invite {
+    padding: 44px 6% 64px;
+  }
+  .le-pitch,
+  .le-plan {
+    width: 100%;
+    max-width: 540px;
+    justify-self: center;
+  }
+  .tr .le-pitch p {
+    min-height: 0;
+    margin-bottom: 20px;
+  }
+  .le-switch {
+    margin-bottom: 24px;
+  }
+  .tr .le-switch button {
+    padding-inline: 12px;
+  }
+  .le-columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 32px 20px;
+  }
+  .le-search {
+    max-width: none;
+  }
+  .le-faq .le-intro h2 {
+    font-size: 43px;
+  }
+}
+@media (max-width: 480px) {
+  .tr .le-invite {
+    padding-inline: 4%;
+  }
+  .tr .le-pitch h2 {
+    font-size: 43px;
+  }
+  .tr .le-switch button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .le-plan-head span {
+    gap: 7px;
+  }
+  .le-plan {
+    padding-inline: 12px;
+  }
+  .le-slot time {
+    font-size: 11px;
+  }
+  .le-slot strong {
+    font-size: 14px;
+  }
+  .le-slot span span {
+    font-size: 12px;
+  }
+  .le-columns nav :is(a, button) {
+    font-size: 14px;
+    text-align: left;
+  }
+  .le-columns nav strong {
+    font-size: 16px;
+  }
+  .le-slot > div {
+    flex-wrap: wrap;
+  }
+  .le-switch {
+    gap: 5px;
+  }
+  .tr .le-pitch .tr-blue {
+    font-size: 15px;
+    padding-inline: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .le-question h3 svg,
+  .le-answer {
+    transition: none;
+  }
+}

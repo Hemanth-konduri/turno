@@ -1,0 +1,306 @@
+.vs {
+  --muted: #47647a;
+  overflow-wrap: anywhere;
+}
+.vs header,
+.vs nav,
+.vs-card,
+.vs-card span,
+.vs-card strong,
+.vs-search,
+.vs-links,
+.vs a,
+.vs button,
+.vs-stars,
+.vs-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vs header {
+  background: linear-gradient(110deg, #e2f5ff, #9bd8ff);
+  border-radius: 26px;
+  justify-content: space-between;
+  padding: clamp(26px, 4vw, 62px);
+  gap: 20px;
+}
+.vs h1 {
+  font-size: clamp(36px, 4vw, 64px);
+  letter-spacing: -0.065em;
+  line-height: 1.07;
+  font-weight: 730;
+  margin: 8px 0;
+}
+.vs h2 {
+  font-size: clamp(21px, 1.7vw, 28px);
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+  font-weight: 690;
+  color: var(--ink);
+  margin: 6px 0 10px;
+}
+.vs small {
+  color: var(--blue);
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 720;
+}
+.vs a,
+.vs button {
+  font-weight: 640;
+  color: var(--blue);
+  min-height: 44px;
+  font-size: 15px;
+}
+.vs .vs-main,
+.vs .vs-red {
+  background: var(--blue);
+  color: white;
+  justify-content: center;
+  padding: 14px 22px;
+  border-radius: 13px;
+}
+.vs .vs-main:hover {
+  background: #034771;
+}
+.vs .vs-red {
+  background: #af2546;
+}
+.vs button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vs nav {
+  overflow: auto;
+  gap: 30px;
+  border-bottom: 1px solid var(--edge);
+  margin: 16px 0 28px;
+  scrollbar-width: thin;
+}
+.vs nav a {
+  padding: 15px 0;
+  white-space: nowrap;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  font-size: 16px;
+}
+.vs nav a:is(:hover, [aria-current]) {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.vs-search {
+  border: 1px solid #c8dae6;
+  border-radius: 26px;
+  padding: 12px 18px;
+  max-width: 400px;
+  margin-bottom: 22px;
+  color: var(--muted);
+}
+.vs-search input {
+  width: 100%;
+  min-width: 0;
+}
+.vs a.vs-card {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) auto auto;
+  gap: 3%;
+  padding: 26px 2%;
+  border-bottom: 1px solid var(--edge);
+  font-weight: 500;
+}
+.vs-card:hover {
+  background: #f4faff;
+}
+.vs-date {
+  text-align: center;
+  background: #e3f4ff;
+  border-radius: 16px;
+  font-weight: 670;
+  text-transform: uppercase;
+  padding: 12px 0;
+}
+.vs-date b {
+  display: block;
+  font-size: 32px;
+  letter-spacing: -0.05em;
+  line-height: 1.2;
+}
+.vs-card span {
+  font-weight: 650;
+}
+.vs-card strong {
+  color: var(--ink);
+}
+.vs p,
+.vs dt,
+.vs li span {
+  color: var(--muted);
+  font-weight: 480;
+  line-height: 1.6;
+}
+.vs-empty {
+  flex-direction: column;
+  text-align: center;
+  padding: 75px 10px;
+  color: var(--blue);
+}
+.vs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(335px, 1fr);
+  gap: 7%;
+  margin-top: 38px;
+}
+.vs-layout dl > div,
+.vs-layout li {
+  display: flex;
+  justify-content: space-between;
+  gap: 22px;
+  border-bottom: 1px solid var(--edge);
+  padding: 15px 0;
+}
+.vs-layout dd {
+  text-align: right;
+}
+.vs-layout dt {
+  flex: none;
+}
+.vs-layout li {
+  text-transform: capitalize;
+}
+.vs-links {
+  gap: 25px;
+  margin: 14px 0 34px;
+  flex-wrap: wrap;
+}
+.vs aside {
+  align-self: start;
+  padding: 28px;
+  border-radius: 22px;
+  background: #f1f9ff;
+}
+.vs aside :is(button, a) {
+  width: 100%;
+  justify-content: center;
+  margin-top: 14px;
+}
+.vs aside label {
+  display: block;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 640;
+}
+.vs aside input,
+.vs textarea {
+  border: 1px solid #a5bfd2;
+  background: transparent;
+  border-radius: 11px;
+  padding: 12px;
+  width: 100%;
+  margin-top: 8px;
+  font: inherit;
+}
+.vs-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 6px;
+  max-height: 270px;
+  overflow: auto;
+  margin: 14px 0;
+}
+.vs .vs-times button {
+  border: 1px solid #bed4e3;
+  border-radius: 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.vs-times button[aria-pressed='true'] {
+  background: var(--blue);
+  color: white;
+}
+.vs .vs-danger,
+.vs [role='alert'] {
+  color: #ae2445;
+}
+.vs-back {
+  margin-bottom: 12px;
+}
+.vs svg {
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs header,
+  .vs-layout,
+  .vs-card {
+    animation: visit-in 0.35s ease-out;
+  }
+  .vs a,
+  .vs button {
+    transition: 0.2s;
+  }
+  @keyframes visit-in {
+    from {
+      opacity: 0.2;
+      transform: translateY(10px);
+    }
+  }
+}
+@media (max-width: 900px) {
+  .vs-layout {
+    grid-template-columns: 100%;
+    gap: 26px;
+  }
+  .vs-layout aside {
+    grid-row: 1;
+  }
+  .vs a.vs-card {
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 12px 18px;
+    align-items: start;
+  }
+  .vs-card > div:nth-child(3),
+  .vs-card span {
+    grid-column: 2;
+  }
+  .vs-card strong {
+    font-size: 14px;
+  }
+  .vs nav {
+    gap: 22px;
+  }
+}
+@media (max-width: 580px) {
+  .vs header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .vs header > svg {
+    display: none;
+  }
+  .vs a.vs-card {
+    padding-inline: 0;
+    grid-template-columns: 55px minmax(0, 1fr);
+    gap: 10px 13px;
+  }
+  .vs-card p,
+  .vs-layout dl,
+  .vs-layout li {
+    font-size: 14px;
+  }
+  .vs aside {
+    padding: 21px;
+  }
+  .vs-date b {
+    font-size: 25px;
+  }
+  .vs-layout li {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .vs-layout dl > div {
+    gap: 10px;
+  }
+  .vs-links {
+    gap: 12px;
+  }
+}
