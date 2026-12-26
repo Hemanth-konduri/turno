@@ -45,8 +45,16 @@ async function bootstrap() {
     }),
   );
 
-  await app.listen(cfg.port, process.env.API_BIND_ADDRESS || '127.0.0.1');
-  console.log(`Turno NestJS API listening on http://localhost:${cfg.port}`);
+  const bindAddress =
+    process.env.API_BIND_ADDRESS ||
+    (process.env.RENDER ||
+    process.env.RAILWAY_ENVIRONMENT ||
+    process.env.FLY_APP_NAME
+      ? '0.0.0.0'
+      : '127.0.0.1');
+
+  await app.listen(cfg.port, bindAddress);
+  console.log(`Turno NestJS API listening on http://${bindAddress}:${cfg.port}`);
 }
 
 void bootstrap();

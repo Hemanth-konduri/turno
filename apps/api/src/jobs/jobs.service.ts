@@ -30,7 +30,9 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     try {
       const boss = new PgBoss({
         connectionString: cfg.databaseUrl,
-        ssl: cfg.databaseSsl ? { rejectUnauthorized: true } : undefined,
+        ssl: cfg.databaseSsl
+          ? { rejectUnauthorized: cfg.databaseSslRejectUnauthorized }
+          : undefined,
         schema: 'pgboss',
       });
       boss.on('error', (err) => {
@@ -76,6 +78,21 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
 
       await boss.work('sync-memberships', async () => {
         await this.gym.syncMembershipLifecycles();
+        await this.db.withServiceTransaction(async (client) => {
+          await client.query(`
+            INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status,dedupe_key)
+            SELECT b.id,b.owner_user_id,'in_app',
+              CASE WHEN bs.current_period_end <= now() THEN 'subscription.expired' ELSE 'subscription.renewal_due' END,
+              'platform_subscription',bs.id,'sent',
+              'platform-renewal:' || bs.id || ':' || extract(epoch from bs.current_period_end)::text ||
+                CASE WHEN bs.current_period_end <= now() THEN ':expired' ELSE ':due' END
+            FROM business_subscriptions bs JOIN businesses b ON b.id=bs.business_id
+            JOIN platform_plans pp ON pp.code=bs.plan_code
+            WHERE bs.status IN ('active','trialing','past_due') AND pp.price_minor>0
+              AND b.status='approved' AND b.deleted_at IS NULL
+              AND bs.current_period_end BETWEEN now()-interval '1 day' AND now()+interval '7 days'
+            ON CONFLICT DO NOTHING`);
+        });
       });
 
       this.logger.log('pg-boss background workers initialized on PostgreSQL.');
