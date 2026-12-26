@@ -14,7 +14,18 @@ export default async function LandingPage() {
   const publicUrl = publicOrigin();
   const api = process.env.INTERNAL_API_URL || 'http://127.0.0.1:4000';
 
-  if (host && host !== new URL(publicUrl).host) {
+  const publicHost = new URL(publicUrl).host;
+  const hostName = host?.split(':')[0].toLowerCase() ?? '';
+  const isPlatformPreviewOrLocal =
+    !host ||
+    host === publicHost ||
+    hostName === 'localhost' ||
+    hostName === '127.0.0.1' ||
+    hostName === process.env.VERCEL_PROJECT_PRODUCTION_URL?.toLowerCase() ||
+    hostName === process.env.VERCEL_URL?.toLowerCase() ||
+    hostName.endsWith('.vercel.app');
+
+  if (!isPlatformPreviewOrLocal && host) {
     const edgeProof = requestHeaders.get('x-turno-domain-edge');
     const mapped = await fetch(
       api + '/marketplace/resolve-host?host=' + encodeURIComponent(host),
@@ -48,7 +59,12 @@ export default async function LandingPage() {
     />;
   }
 
-  const user = await session('customer');
+  let user = null;
+  try {
+    user = await session('customer');
+  } catch {
+    /* Render API cold-starting or unreachable; render guest landing cleanly. */
+  }
   let directoryAvailable = false;
   let initialBusinesses: MarketplaceBusinessCard[] = [];
   try {

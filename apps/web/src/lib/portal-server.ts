@@ -3,8 +3,17 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 
-export const publicOrigin = () =>
-  process.env.WEB_URL || 'http://localhost:3000';
+export const publicOrigin = () => {
+  const configured = process.env.WEB_URL?.trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return 'http://localhost:3000';
+};
 export function privateStaff(h: Pick<Headers, 'get'>) {
   const adminOrigin = process.env.ADMIN_ORIGIN;
   if (!adminOrigin) return false;
