@@ -68,7 +68,7 @@ export class CustomersService {
   private inbox(client: import('pg').PoolClient, userId: string) {
     return client.query(
       `SELECT id, channel, event_type, related_type, related_id, status, created_at,
-                    jsonb_build_object('tokenLabel',payload->>'tokenLabel','endsOn',payload->>'endsOn') AS payload,
+                    jsonb_build_object('tokenLabel',payload->>'tokenLabel','endsOn',payload->>'endsOn','startsAt',CASE WHEN related_type='appointment' THEN payload->>'startsAt' END) AS payload,
                     (SELECT name FROM businesses b WHERE b.id=notifications.business_id) AS business_name
              FROM notifications
              WHERE user_id = $1 AND channel='in_app' AND status IN ('sent','delivered','read')

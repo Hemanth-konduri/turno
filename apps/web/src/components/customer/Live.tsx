@@ -370,6 +370,10 @@ export function Inbox({
                         n.payload?.tokenLabel
                           ? 'Token ' + String(n.payload.tokenLabel)
                           : '',
+                        booking && typeof n.payload?.startsAt === 'string' &&
+                        Number.isFinite(Date.parse(n.payload.startsAt))
+                          ? 'Visit ' + formatIstDateTime(n.payload.startsAt) + ' IST'
+                          : '',
                         formatIstDateTime(n.created_at) + ' IST',
                       ]
                         .filter(Boolean)

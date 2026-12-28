@@ -40,8 +40,9 @@ export function ApplicationsPanel({
   onRequireReauth: (message: string) => void;
 }) {
   const [filterStatus, setFilterStatus] = useState<string>(
-    focus === 'pending_review' ? focus : 'all',
+    focus && focus !== 'pending_review' ? 'all' : 'pending_review',
   );
+  const [category, setCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(
     focus || rows[0]?.id || '',
@@ -66,8 +67,10 @@ export function ApplicationsPanel({
     const q = searchQuery.trim().toLowerCase();
     return rows.filter((r) => {
       if (filterStatus !== 'all' && r.status !== filterStatus) return false;
+      if (category !== 'all' && r.categoryCode !== category) return false;
       if (!q) return true;
       return (
+        (r.branch?.city ?? '').toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
         r.slug.toLowerCase().includes(q) ||
         r.ownerName.toLowerCase().includes(q) ||
@@ -75,7 +78,7 @@ export function ApplicationsPanel({
         (r.contactEmail ?? '').toLowerCase().includes(q)
       );
     });
-  }, [rows, filterStatus, searchQuery]);
+  }, [rows, filterStatus, searchQuery, category]);
 
   const active =
     filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
@@ -309,6 +312,11 @@ export function ApplicationsPanel({
         </section>
       )}
 
+      <header className="space-y-1">
+        <h2 className="text-2xl font-semibold tracking-tight">Business review queue</h2>
+        <p className="text-sm text-neutral-600">Owners submit documents here when their private workspace is ready for verification.</p>
+      </header>
+
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#141613]/10 bg-white p-4">
         <div
@@ -347,7 +355,14 @@ export function ApplicationsPanel({
           })}
         </div>
 
-        <label className="relative flex min-w-[240px] flex-1 max-w-sm items-center">
+        <select aria-label="Business category" value={category} onChange={(event) => setCategory(event.target.value)}
+          className="min-h-11 rounded-xl border border-neutral-300 bg-white px-3 text-sm">
+          <option value="all">All categories</option>
+          <option value="hospital">Clinic or hospital</option>
+          <option value="salon">Salon</option>
+          <option value="gym">Gym</option>
+        </select>
+        <label className="relative flex min-w-[min(100%,240px)] flex-1 max-w-sm items-center">
           <Search
             className="pointer-events-none absolute left-3 h-4 w-4 text-[#141613]/50"
             aria-hidden="true"
@@ -356,7 +371,7 @@ export function ApplicationsPanel({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search business, slug, or owner…"
+            placeholder="Search business, owner, or city…"
             aria-label="Search business applications"
             className="min-h-11 w-full rounded-xl border border-[#141613]/15 bg-[#f5f6f3]/60 pl-9 pr-3 text-sm text-[#141613] placeholder:text-[#141613]/50 focus:outline-2 focus:outline-offset-2 focus:outline-[#272b22]"
           />
@@ -508,19 +523,25 @@ function BusinessDetailCard({
 }) {
   const [subdomain, setSubdomain] = useState(business.slug);
   const [reason, setReason] = useState('');
+  const lat = business.branch?.latitude;
+  const lon = business.branch?.longitude;
+  const map = lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+    ? 'https://www.openstreetmap.org/?mlat=' + Number(lat) + '&mlon=' + Number(lon) + '#map=17/' + Number(lat) + '/' + Number(lon)
+    : null;
+  const typeLabel = { hospital: 'Clinic or hospital', salon: 'Salon', gym: 'Gym' }[business.categoryCode];
 
   return (
     <div className="space-y-6 rounded-2xl border border-[#141613]/10 bg-white p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#141613]/10 pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#272b22]">
-            {business.categoryCode} business
+            {typeLabel}
           </p>
           <h3 className="mt-1 text-xl font-semibold text-[#141613]">
             {business.name}
           </h3>
           <p className="text-sm text-[#141613]/70">
-            Legal entity: {business.legalName || '—'} · Submitted{' '}
+            {business.legalName || 'Legal name pending'} · Created{' '}
             {formatIst(business.createdAt)}
           </p>
         </div>
@@ -531,9 +552,13 @@ function BusinessDetailCard({
         </span>
       </div>
 
-      <p className="text-sm leading-relaxed text-[#141613]/85">
-        {business.description || 'No description provided.'}
+      <p className="text-sm font-medium text-neutral-700">
+        {business.status === 'draft' ? 'Private workspace · Awaiting document submission'
+          : business.status === 'approved' ? (business.published ? 'Published in the marketplace' : 'Approved · Awaiting owner publishing')
+          : business.status === 'rejected' ? 'Private workspace · Corrections requested'
+          : business.status === 'pending_review' ? 'Private workspace · Documents ready for review' : 'Suspended'}
       </p>
+      {business.description && <p className="text-sm text-neutral-700">{business.description}</p>}
 
       <dl className="grid gap-4 rounded-xl bg-[#f5f6f3]/70 p-4 text-sm sm:grid-cols-2">
         <div>
@@ -550,6 +575,10 @@ function BusinessDetailCard({
             {business.contactPhone || '—'}{business.mobileVerified ? ' · SMS verified' : ''}
           </dd>
         </div>
+        <div>
+          <dt className="text-xs font-medium text-neutral-600">Reported team size</dt>
+          <dd className="mt-0.5">{business.teamSize === '1' ? 'Just the owner' : business.teamSize ? business.teamSize + ' people' : 'Not provided'}</dd>
+        </div>
         {business.branch && (
           <div className="sm:col-span-2">
             <dt className="text-xs font-medium text-[#141613]/60">
@@ -564,6 +593,7 @@ function BusinessDetailCard({
               ]
                 .filter(Boolean)
                 .join(', ') || '—'}
+              {map && <a className="mt-2 block w-fit font-semibold text-blue-700 underline" href={map} target="_blank" rel="noreferrer">View map pin</a>}
             </dd>
           </div>
         )}
@@ -702,7 +732,7 @@ function BusinessDetailCard({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || business.status !== 'pending_review'}
             onClick={() => onDecision(business, 'rejected', subdomain, reason)}
             className="min-h-11 rounded-xl border border-amber-400 bg-amber-50 px-4 text-sm font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
           >

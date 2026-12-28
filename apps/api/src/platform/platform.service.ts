@@ -68,6 +68,8 @@ export class PlatformService {
         contact_email: string | null;
         contact_phone: string | null;
         mobile_verified: boolean;
+        team_size: string | null;
+        published: boolean;
         owner_email: string;
         legal_name: string;
         description: string;
@@ -83,6 +85,8 @@ export class PlatformService {
       }>(
         `SELECT
            b.id, b.name, b.slug, b.category_code, b.status, b.contact_email, b.contact_phone,b.application_mobile_verified_at IS NOT NULL AS mobile_verified,b.legal_name,b.description,(SELECT row_to_json(br) FROM business_branches br WHERE br.business_id=b.id ORDER BY br.created_at LIMIT 1) AS branch,
+           b.settings->>'onboardingStaffSize' AS team_size,
+           (b.status='approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false') AS published,
            u.email AS owner_email,u.full_name AS owner_name, b.created_at::text,
            (SELECT json_build_object('plan',bs.plan_code,'status',bs.status,'end',bs.current_period_end)
             FROM business_subscriptions bs WHERE bs.business_id=b.id
@@ -125,6 +129,8 @@ export class PlatformService {
         contactEmail:r.contact_email,ownerEmail:r.owner_email,metrics:r.metrics,subscription:r.subscription,
         contactPhone: r.contact_phone,
         mobileVerified: r.mobile_verified,
+        teamSize: r.team_size,
+        published: r.published,
         legalName: r.legal_name,
         description: r.description,
         branch: r.branch,

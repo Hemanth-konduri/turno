@@ -30,6 +30,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     try {
       const boss = new PgBoss({
         connectionString: cfg.databaseUrl,
+        max: cfg.jobsPoolMax,
         ssl: cfg.databaseSsl
           ? { rejectUnauthorized: cfg.databaseSslRejectUnauthorized }
           : undefined,

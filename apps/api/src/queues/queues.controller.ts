@@ -99,8 +99,8 @@ export class QueuesController {
     return this.queues.createSession(user.userId, businessId, body);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  // Queue resource actions authorize against the branch loaded from the stored session.
+  @UseGuards(JwtAuthGuard)
   @Patch('businesses/:businessId/queues/sessions/:sessionId')
   updateSession(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -116,8 +116,7 @@ export class QueuesController {
     return this.queues.updateSession(user.userId, businessId, sessionId, body);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_READ)
+  @UseGuards(JwtAuthGuard)
   @Get('businesses/:businessId/queues/sessions/:sessionId/entries')
   listEntries(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -127,8 +126,7 @@ export class QueuesController {
     return this.queues.listEntries(user.userId, businessId, sessionId);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/sessions/:sessionId/walk-ins')
   registerWalkIn(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -146,8 +144,7 @@ export class QueuesController {
     return this.queues.registerWalkIn(user.userId, businessId, sessionId, body);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/sessions/:sessionId/checkin-appointment')
   checkInAppointment(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -163,8 +160,7 @@ export class QueuesController {
     );
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/sessions/:sessionId/call-next')
   callNext(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -174,16 +170,14 @@ export class QueuesController {
     return this.queues.callNext(user.userId, businessId, sessionId);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/entries/:entryId/tracking-link')
   issueTrackingLink(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') businessId: string,
     @Param('entryId') entryId: string) {
     return this.queues.issueTrackingLink(user.userId,businessId,entryId);
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_MANAGE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/entries/:entryId/transition')
   transitionEntry(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -200,8 +194,7 @@ export class QueuesController {
     );
   }
 
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions(PERMISSIONS.QUEUE_OVERRIDE)
+  @UseGuards(JwtAuthGuard)
   @Post('businesses/:businessId/queues/entries/:entryId/priority')
   overridePriority(
     @CurrentUser() user: AuthenticatedPrincipal,

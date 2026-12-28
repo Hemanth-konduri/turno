@@ -19,7 +19,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       ssl: cfg.databaseSsl
         ? { rejectUnauthorized: cfg.databaseSslRejectUnauthorized }
         : undefined,
-      max: 20,
+      max: cfg.databasePoolMax,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
       keepAlive: true,

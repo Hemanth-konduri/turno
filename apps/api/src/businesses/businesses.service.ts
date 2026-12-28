@@ -518,6 +518,102 @@ export class BusinessesService {
     return types.map((type) => ({ type, label: documentLabels[type] }));
   }
 
+  async createPrivateWorkspace(userId: string, input: Pick<ApplyBusinessInput, 'name' | 'city' | 'categoryCode'> & { staffSize: string; address: string; latitude: number; longitude: number }) {
+    if (requestScope.getStore()?.scope !== 'customer') throw new ForbiddenException('Use your verified owner account.');
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const city = typeof input.city === 'string' ? input.city.trim() : '';
+    const address = typeof input.address === 'string' ? input.address.trim() : '';
+    if (!address || address.length > 300 || !Number.isFinite(input.latitude) || Math.abs(input.latitude) > 85.06 ||
+        !Number.isFinite(input.longitude) || Math.abs(input.longitude) > 180 || !['1','2-5','6-15','16-50','51+'].includes(input.staffSize)) {
+      throw new BadRequestException('Choose your team size and confirm a pinned business address.');
+    }
+    if (!name || name.length > 120 || !city || city.length > 120 ||
+        !['hospital', 'salon', 'gym'].includes(input.categoryCode)) {
+      throw new BadRequestException('Enter your business name, category and city.');
+    }
+    const slug = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 42).replace(/-$/,'') || 'business') + '-' + generateOpaqueToken(6).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return this.db.withServiceTransaction(async (client) => {
+      const owner = (await client.query(
+        "SELECT email FROM users WHERE id=$1 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      )).rows[0];
+      if (!owner?.email) throw new ForbiddenException('Verify your email first.');
+      const existing = (await client.query(
+        "SELECT id FROM businesses WHERE owner_user_id=$1 AND status='draft' AND deleted_at IS NULL AND name=$2 AND category_code=$3 AND settings->>'onboardingCity'=$4 AND settings->>'onboardingStaffSize'=$5 AND EXISTS (SELECT 1 FROM business_branches br WHERE br.business_id=businesses.id AND br.slug='main' AND br.address_line1=$6 AND br.latitude=$7::numeric(9,6) AND br.longitude=$8::numeric(9,6)) LIMIT 1",
+        [userId,name,input.categoryCode,city,input.staffSize,address,input.latitude,input.longitude],
+      )).rows[0];
+      if (existing) return { businessId: existing.id };
+      const { id } = (await client.query(
+        "INSERT INTO businesses(category_code,slug,name,contact_email,status,owner_user_id,settings) VALUES($1,$2,$3,$4,'draft',$5,$6::jsonb) RETURNING id",
+        [input.categoryCode,slug,name,owner.email,userId,JSON.stringify({ websitePublished:false,onboardingCity:city,onboardingStaffSize:input.staffSize,cancellationWindowMinutes:120 })],
+      )).rows[0];
+      await client.query(
+        "INSERT INTO business_branches(business_id,name,slug,address_line1,city,latitude,longitude) VALUES($1,'Main branch','main',$2,$3,$4,$5)",
+        [id,address,city,input.latitude,input.longitude],
+      );
+      await client.query('SELECT app.clone_system_roles_for_business($1)', [id]);
+      await client.query(
+        `WITH member AS (INSERT INTO business_members(business_id,user_id,status,job_title)
+          VALUES($1,$2,'invited','Owner') RETURNING id)
+          INSERT INTO member_roles(business_id,member_id,role_id)
+          SELECT $1,member.id,r.id FROM member CROSS JOIN roles r WHERE r.business_id=$1 AND r.code='owner'`,
+        [id,userId],
+      );
+      await client.query("INSERT INTO business_subscriptions(business_id,plan_code,status,current_period_start) VALUES($1,'free','active',now())",[id]);
+      return { businessId:id };
+    });
+  }
+
+  async privateWorkspace(userId: string, id: string, setup?: Record<string, unknown>) {
+    if (requestScope.getStore()?.scope !== 'customer') throw new ForbiddenException('Use your verified owner account.');
+    return this.db.withServiceTransaction(async (client) => {
+      const business = (await client.query(
+        "SELECT name,slug,category_code,status,settings->>'onboardingCity' AS city FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status IN ('draft','pending_review','rejected') AND settings ? 'onboardingCity' AND deleted_at IS NULL FOR UPDATE",
+        [id,userId],
+      )).rows[0];
+      if (!business) throw new NotFoundException('Private workspace unavailable.');
+      if (setup) {
+        if (!['branch','provider','service'].includes(String(setup.record))) throw new BadRequestException('Choose a setup item.');
+        const recordId = await saveRecord(client,id,setup,this.planLimits);
+        await this.rbac.writeAuditLog(client,{businessId:id,actorUserId:userId,action:'workspace.save',entityType:String(setup.record),entityId:recordId});
+      }
+      const branches = (await client.query("SELECT id,name,city,address_line1,timezone,operating_hours FROM business_branches WHERE business_id=$1 AND status='active' ORDER BY created_at",[id])).rows;
+      const services = (await client.query('SELECT id,name,price_minor,duration_minutes FROM services WHERE business_id=$1 AND is_active ORDER BY name',[id])).rows;
+      const team = (await client.query("SELECT id,display_name FROM provider_profiles WHERE business_id=$1 AND status='active' ORDER BY display_name",[id])).rows;
+      return { ...business, branches, services, team };
+    });
+  }
+
+  async submitWorkspaceVerification(userId: string, id: string, input: { legalName: string; documents: Record<string,string> }) {
+    if (typeof input.legalName !== 'string' || !input.legalName.trim() || input.legalName.length > 150) {
+      throw new BadRequestException('Enter your registered business name.');
+    }
+    const workspace = await this.privateWorkspace(userId,id);
+    if (!workspace.branches.length) throw new BadRequestException('Add your business location first.');
+    const requirements = await this.applicationRequirements(workspace.category_code);
+    const documents = requirements.map(({ type,label }) => {
+      const encoded = input.documents?.[type];
+      const pdf = Buffer.from(typeof encoded === 'string' ? encoded : '', 'base64');
+      if (pdf.length > 1048576 || pdf.subarray(0,5).toString() !== '%PDF-') {
+        throw new BadRequestException('Attach a valid PDF up to 1 MB for ' + label + '.');
+      }
+      return { type,pdf };
+    });
+    return this.db.withServiceTransaction(async (client) => {
+      const updated = await client.query(
+        "UPDATE businesses SET legal_name=$3,status='pending_review' WHERE id=$1 AND owner_user_id=$2 AND status='draft' AND deleted_at IS NULL RETURNING id",
+        [id,userId,input.legalName.trim()],
+      );
+      if (!updated.rowCount) throw new ConflictException('This workspace has already been submitted.');
+      for (const { type,pdf } of documents) {
+        await client.query("INSERT INTO verification_documents(business_id,doc_type,storage_path,document_pdf) VALUES($1,$2,'private-pdf',$3)",[id,type,pdf]);
+      }
+      await client.query("INSERT INTO notifications(business_id,user_id,channel,event_type,related_type,related_id,status) VALUES($1,$2,'in_app','application.submitted','business_application',$1,'sent')",[id,userId]);
+      await this.rbac.writeAuditLog(client,{businessId:id,actorUserId:userId,action:'business.apply',entityType:'business',entityId:id});
+      return { submitted:true };
+    });
+  }
+
   async applyForBusiness(userId: string, input: ApplyBusinessInput) {
     const slug =
       typeof input.slug === 'string' ? input.slug.trim().toLowerCase() : '';
@@ -752,7 +848,7 @@ export class BusinessesService {
   async applicationsFor(userId: string) {
     return (
       await this.db.query(
-        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,b.created_at,(SELECT status FROM business_members WHERE business_id=b.id AND user_id=b.owner_user_id) AS owner_status,
+        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,b.created_at,b.settings ? 'onboardingCity' AS private_setup,(SELECT status FROM business_members WHERE business_id=b.id AND user_id=b.owner_user_id) AS owner_status,
         COALESCE((SELECT json_agg(update_row ORDER BY update_row.created_at DESC) FROM (
           SELECT id,event_type,created_at FROM notifications WHERE user_id=$1 AND business_id=b.id
             AND related_type='business_application' AND channel='in_app' ORDER BY created_at DESC LIMIT 15
@@ -786,6 +882,16 @@ export class BusinessesService {
 
   async getDashboardContext(userId: string, businessId: string) {
     return this.db.withUserTransaction(userId, async (client) => {
+      const access = (await client.query<{ all_branches: boolean; branches: string[] }>(
+        `SELECT COALESCE(bool_or(r.id IS NOT NULL AND r.branch_id IS NULL),false) OR b.owner_user_id=$2 AS all_branches,
+                COALESCE(array_agg(DISTINCT r.branch_id) FILTER (WHERE r.branch_id IS NOT NULL),'{}') AS branches
+           FROM businesses b JOIN business_members m ON m.business_id=b.id AND m.user_id=$2 AND m.status='active'
+           LEFT JOIN member_roles r ON r.member_id=m.id AND r.business_id=b.id
+           WHERE b.id=$1 AND b.status='approved' AND b.deleted_at IS NULL GROUP BY b.id`,
+        [businessId,userId],
+      )).rows[0];
+      if (!access) throw new NotFoundException('Business not found.');
+      const branchScope = access.all_branches ? null : access.branches;
       const [
         bizRes,
         branchesRes,
@@ -810,12 +916,12 @@ export class BusinessesService {
         ),
         client.query(
           `SELECT id, name, slug, city, address_line1, timezone, phone, operating_hours, status
-             FROM business_branches WHERE business_id = $1 ORDER BY created_at ASC`,
-          [businessId],
+             FROM business_branches WHERE business_id = $1 AND ($2::uuid[] IS NULL OR id=ANY($2)) ORDER BY created_at ASC`,
+          [businessId,branchScope],
         ),
         client.query(
-          `SELECT id, branch_id, name, description FROM departments WHERE business_id = $1 ORDER BY name ASC`,
-          [businessId],
+          `SELECT id, branch_id, name, description FROM departments WHERE business_id = $1 AND ($2::uuid[] IS NULL OR branch_id=ANY($2)) ORDER BY name ASC`,
+          [businessId,branchScope],
         ),
         client.query(
           `SELECT pp.id, pp.display_name, pp.provider_type, pp.specialization, pp.consultation_fee_minor,
@@ -824,15 +930,20 @@ export class BusinessesService {
                     COALESCE(array_agg(DISTINCT pb.branch_id) FILTER (WHERE pb.branch_id IS NOT NULL), '{}') AS branch_ids
              FROM provider_profiles pp
              LEFT JOIN provider_branches pb ON pb.provider_id = pp.id AND pb.business_id = pp.business_id
-             WHERE pp.business_id = $1
+               AND ($2::uuid[] IS NULL OR pb.branch_id=ANY($2))
+             WHERE pp.business_id = $1 AND ($2::uuid[] IS NULL OR pb.branch_id IS NOT NULL)
              GROUP BY pp.id ORDER BY pp.display_name ASC`,
-          [businessId],
+          [businessId,branchScope],
         ),
         client.query(
           `SELECT id, kind, name, duration_minutes, price_minor, currency, allow_pay_at_location, requires_online_payment, is_active,
-                    ARRAY(SELECT branch_id FROM service_branches WHERE service_id=services.id) AS branch_ids
-             FROM services WHERE business_id = $1 ORDER BY sort_order ASC, name ASC`,
-          [businessId],
+                    ARRAY(SELECT branch_id FROM service_branches WHERE service_id=services.id
+                      AND ($2::uuid[] IS NULL OR branch_id=ANY($2))) AS branch_ids
+             FROM services WHERE business_id = $1 AND ($2::uuid[] IS NULL OR NOT EXISTS (
+               SELECT 1 FROM service_branches sb WHERE sb.service_id=services.id
+             ) OR EXISTS (SELECT 1 FROM service_branches sb WHERE sb.service_id=services.id AND sb.branch_id=ANY($2)))
+             ORDER BY sort_order ASC, name ASC`,
+          [businessId,branchScope],
         ),
         client.query<{
           today_appointments: string;
@@ -841,16 +952,16 @@ export class BusinessesService {
         }>(
           `SELECT
                (SELECT count(*) FROM appointments a
-                WHERE a.business_id = $1 AND (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
+                WHERE a.business_id = $1 AND ($2::uuid[] IS NULL OR a.branch_id=ANY($2)) AND (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
                   AND a.status IN ('scheduled','checked_in','in_progress'))::text AS today_appointments,
                (SELECT count(*) FROM queue_entries qe
                 JOIN queue_sessions qs ON qs.id = qe.queue_session_id
-                WHERE qe.business_id = $1 AND qs.session_date = (now() AT TIME ZONE 'Asia/Kolkata')::date
+                WHERE qe.business_id = $1 AND ($2::uuid[] IS NULL OR qs.branch_id=ANY($2)) AND qs.session_date = (now() AT TIME ZONE 'Asia/Kolkata')::date
                   AND qe.status IN ('waiting','called'))::text AS waiting_in_queue,
                (SELECT count(*) FROM appointments a
-                WHERE a.business_id = $1 AND (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
+                WHERE a.business_id = $1 AND ($2::uuid[] IS NULL OR a.branch_id=ANY($2)) AND (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
                   AND a.status = 'completed')::text AS completed_today`,
-          [businessId],
+          [businessId,branchScope],
         ),
       ]);
 
@@ -886,10 +997,21 @@ export class BusinessesService {
     return this.db.withUserTransaction(userId, async (client) => {
       const result = await client.query(
         `UPDATE businesses SET settings=jsonb_set(settings, '{websitePublished}', to_jsonb($3::boolean))
-         WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL RETURNING id`,
+         WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL
+           AND (NOT $3 OR NOT (settings ? 'onboardingCity') OR (
+             EXISTS (SELECT 1 FROM business_branches br WHERE br.business_id=businesses.id AND br.status='active'
+               AND EXISTS (SELECT 1 FROM jsonb_each(br.operating_hours) AS day WHERE day.value <> '[]'::jsonb))
+             AND EXISTS (SELECT 1 FROM services s WHERE s.business_id=businesses.id AND s.is_active)
+             AND EXISTS (SELECT 1 FROM provider_profiles p JOIN provider_branches pb ON pb.provider_id=p.id
+               JOIN business_branches br ON br.id=pb.branch_id AND br.status='active'
+               WHERE p.business_id=businesses.id AND p.status='active' AND p.is_bookable))) RETURNING id`,
         [businessId, userId, published],
       );
-      if (!result.rowCount) throw new ForbiddenException('Only the approved business owner can change visibility.');
+      if (!result.rowCount) {
+        const owner = published ? await client.query("SELECT 1 FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status='approved' AND deleted_at IS NULL",[businessId,userId]) : null;
+        if (owner?.rowCount) throw new ConflictException('Add opening hours, an active service and a bookable team member before publishing.');
+        throw new ForbiddenException('Only the approved business owner can change visibility.');
+      }
       await this.rbac.writeAuditLog(client, {
         businessId, actorUserId: userId, entityType: 'business', entityId: businessId,
         action: published ? 'website.published' : 'website.unpublished',

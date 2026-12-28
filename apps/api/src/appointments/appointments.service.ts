@@ -37,6 +37,31 @@ export interface BookAppointmentInput {
 
 @Injectable()
 export class AppointmentsService {
+  private async confirmCustomerAppointment(
+    client: PoolClient,
+    event: 'appointment.booked' | 'appointment.rescheduled' | 'appointment.cancelled',
+    input: { businessId: string; appointmentId: string; customerUserId: string | null; startsAt: string; reason?: string },
+  ) {
+    const payload = JSON.stringify({
+      customerUserId: input.customerUserId,
+      startsAt: input.startsAt,
+      reason: input.reason,
+    });
+    await client.query(
+      `WITH event AS (
+         INSERT INTO outbox_events (business_id, aggregate_type, aggregate_id, event_type, payload)
+         VALUES ($1,'appointment',$2,$3,$4::jsonb) RETURNING id
+       )
+       INSERT INTO notifications (
+         business_id,user_id,channel,event_type,payload,related_type,related_id,status,dedupe_key,sent_at
+       )
+       SELECT $1,$5,'in_app',$3,$4::jsonb,'appointment',$2,'sent','outbox:' || event.id || ':' || $3,now()
+       FROM event WHERE $5::uuid IS NOT NULL
+       ON CONFLICT (dedupe_key, channel) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+      [input.businessId, input.appointmentId, event, payload, input.customerUserId],
+    );
+  }
+
   private async checkTrainerClass(client: PoolClient, provider: string, start: Date, end: Date) {
     // Serialize class changes and appointment writes on the trainer profile.
     const trainer = await client.query(
@@ -355,18 +380,9 @@ export class AppointmentsService {
       );
 
       if (!isOnline) {
-        await client.query(
-          `INSERT INTO outbox_events (business_id, aggregate_type, aggregate_id, event_type, payload)
-           VALUES ($1,'appointment',$2,'appointment.booked',$3::jsonb)`,
-          [
-            input.businessId,
-            appointmentId,
-            JSON.stringify({
-              customerUserId: userId,
-              startsAt: startDate.toISOString(),
-            }),
-          ],
-        );
+        await this.confirmCustomerAppointment(client, 'appointment.booked', {
+          businessId: input.businessId, appointmentId, customerUserId: userId, startsAt: startDate.toISOString(),
+        });
       }
 
       return this.fetchAppointmentDto(client, appointmentId);
@@ -609,15 +625,9 @@ export class AppointmentsService {
       );
 
       if (nextStatus === 'cancelled') {
-        await client.query(
-          `INSERT INTO outbox_events (business_id, aggregate_type, aggregate_id, event_type, payload)
-           VALUES ($1,'appointment',$2,'appointment.cancelled',$3::jsonb)`,
-          [
-            businessId,
-            appointmentId,
-            JSON.stringify({ customerUserId: curr.customer_user_id, reason }),
-          ],
-        );
+        await this.confirmCustomerAppointment(client, 'appointment.cancelled', {
+          businessId, appointmentId, customerUserId: curr.customer_user_id, startsAt: curr.starts_at, reason,
+        });
 
         releasedSlot = {
           businessId,
@@ -714,15 +724,9 @@ export class AppointmentsService {
         [appt.business_id, appointmentId, appt.status, userId],
       );
 
-      await client.query(
-        `INSERT INTO outbox_events (business_id, aggregate_type, aggregate_id, event_type, payload)
-         VALUES ($1,'appointment',$2,'appointment.cancelled',$3::jsonb)`,
-        [
-          appt.business_id,
-          appointmentId,
-          JSON.stringify({ customerUserId: userId, reason }),
-        ],
-      );
+      await this.confirmCustomerAppointment(client, 'appointment.cancelled', {
+        businessId: appt.business_id, appointmentId, customerUserId: userId, startsAt: appt.starts_at, reason,
+      });
 
       if (appt.status === 'scheduled') {
         releasedSlot = {
@@ -1050,6 +1054,9 @@ export class AppointmentsService {
         ],
       );
 
+      await this.confirmCustomerAppointment(client, 'appointment.rescheduled', {
+        businessId: old.business_id, appointmentId: newApptId, customerUserId: userId, startsAt: newStart.toISOString(),
+      });
       releasedSlot = {
         businessId: old.business_id,
         branchId: old.branch_id,

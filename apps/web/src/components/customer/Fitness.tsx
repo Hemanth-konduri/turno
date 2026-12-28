@@ -1,4 +1,5 @@
 'use client';
+import { RazorpayPayment } from './RazorpayPayment';
 import { useState, useEffect } from 'react';
 import { Wallet, Activity, Dumbbell, QrCode, ArrowUpRight } from 'lucide-react';
 import type { ClassSessionDto, PaymentOrderDto } from '@turno/shared';
@@ -193,10 +194,11 @@ export function Fitness({
               Complete test payment
             </button>
           ) : (
-            <p>
-              Payment pending · Order {order.providerOrderId}. Contact the gym
-              to complete payment.
-            </p>
+            <RazorpayPayment key={order.id} order={order} onPaid={() => {
+              pay(null);
+              say('Payment confirmed.');
+              void reload();
+            }} />
           )}
         </article>
       )}

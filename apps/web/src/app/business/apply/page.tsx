@@ -7,7 +7,7 @@ export default async function Page() {
   if (!s?.verified) redirect('/business/verify?next=/business/apply');
   return (
     <BusinessOnboarding>
-      <BusinessApplication owner={s.fullName} email={s.email} />
+      <BusinessApplication email={s.email} />
     </BusinessOnboarding>
   );
 }

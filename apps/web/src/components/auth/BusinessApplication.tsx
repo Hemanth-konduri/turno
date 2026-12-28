@@ -1,145 +1,84 @@
 'use client';
-import { useState, type FormEvent } from 'react';
-import styles from './business-onboarding.module.css';
+
+import { useCallback, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, Dumbbell, Scissors, Stethoscope } from 'lucide-react';
 import { portal } from '@/lib/portal-client';
-const labels: Record<string, string> = {
-  ownerName: 'Owner full name',
-  contactPhone: 'Contact phone',
-  name: 'Public business name',
-  legalName: 'Registered legal name',
-  slug: 'Workspace ID',
-  categoryCode: 'Business category',
-  description: 'Business description',
-  branchName: 'Branch name',
-  addressLine1: 'Street address',
-  city: 'City',
-  state: 'State or region',
-  postalCode: 'Postal code',
-  timezone: 'Time zone',
-};
-const questions = Object.keys(labels);
-const documentsStep = questions.length;
-const reviewStep = documentsStep + 1;
-export function BusinessApplication({
-  owner,
-  email,
-}: {
-  owner: string;
-  email: string;
-}) {
-  const [step, setStep] = useState(0),
-    [values, setValues] = useState<Record<string, string>>({
-      ownerName: owner,
-      timezone: 'Asia/Kolkata',
-      categoryCode: 'hospital',
-    }),
-    [files, setFiles] = useState<Record<string, File | undefined>>({}),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
-  const [documentLabels, setDocumentLabels] = useState<Record<string, string>>({});
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError('');
-    if (step === documentsStep && Object.keys(documentLabels).some((key) => !files[key] || files[key]!.size > 1048576)) {
-      setError('Choose a PDF up to 1 MB for each verification item.');
-      return;
-    }
-    if (step === documentsStep - 1) {
-      setBusy(true);
-      try {
-        const requirements = await portal<{ type: string; label: string }[]>(
-          'customer', 'business-applications/requirements?category=' + values.categoryCode,
-        );
-        setDocumentLabels(Object.fromEntries(requirements.map(({ type, label }) => [type, label])));
-      } catch (err) {
-        setError((err as Error).message);
-        return;
-      } finally {
-        setBusy(false);
-      }
-    }
-    if (step < reviewStep) {
-      setStep(step + 1);
-      window.scrollTo(0, 0);
-      return;
-    }
+import { BusinessLocation } from './BusinessLocation';
+import styles from './business-onboarding.module.css';
+
+const categories = [
+  ['hospital','Clinic or hospital',Stethoscope],
+  ['salon','Salon or beauty parlour',Scissors],
+  ['gym','Gym or fitness studio',Dumbbell],
+] as const;
+
+export function BusinessApplication({ email }: { email: string }) {
+  const [step,setStep] = useState<'details'|'location'>('details');
+  const [name,setName] = useState('');
+  const [categoryCode,setCategory] = useState('');
+  const [staffSize,setStaffSize] = useState('');
+  const [locationData,setLocation] = useState<{city:string;address:string;pin:{lat:number;lon:number} | null}>({city:'',address:'',pin:null});
+  const updateLocation = useCallback((city:string,address:string,pin:{lat:number;lon:number} | null) => {
+    setLocation({city,address,pin});
+  }, []);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+
+  return <form className={styles.application} onSubmit={async (event) => {
+    event.preventDefault();
     if (busy) return;
+    setError('');
+    if (step === 'details') { setStep('location'); return; }
+    const { city,address,pin } = locationData;
+    if (!city || !pin || !address.trim()) { setError('Select a city, place a pin and confirm the address.'); return; }
     setBusy(true);
     try {
-      const documents = await Promise.all(Object.keys(documentLabels).map(async (key) => {
-        const file = files[key];
-        if (!file) throw new Error('Attach all required documents.');
-        const pdf = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(',')[1]);
-          reader.onerror = () => reject(new Error('Could not read ' + file.name));
-          reader.readAsDataURL(file);
-        });
-        return [key, pdf];
-      }));
-      await portal('customer', 'businesses/apply', { ...values, documents: Object.fromEntries(documents) });
-      location.assign('/business/status');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
+      const { businessId } = await portal<{businessId:string}>('customer','business-applications/workspace',{
+        name,categoryCode,staffSize,city,address,latitude:pin.lat,longitude:pin.lon,
+      });
+      location.assign('/business/onboarding/' + businessId);
+    } catch (err) {
+      setError((err as Error).message);
       setBusy(false);
     }
-  }
-  const question = questions[step];
-  const categoryLabels: Record<string, string> = { hospital: 'Clinic or hospital', salon: 'Salon', gym: 'Gym' };
-  return (
-    <form onSubmit={submit}>
-      <p className={styles.kicker}>Business application</p>
-      <h1 key={step} aria-live="polite" id="application-question">
-        {question ? labels[question] : step === documentsStep ? 'Upload your documents' : 'Review your application'}
-      </h1>
-      {question === 'ownerName' && <p className={styles.description}>Applying with {email}</p>}
-      {question === 'slug' && <p className={styles.description}>Use lowercase letters, numbers and hyphens. Your team will use this ID to sign in.</p>}
-      {question === 'contactPhone' && <p className={styles.description}>Use a number where your business can be reached, including the country code.</p>}
-      {question === 'timezone' && <p className={styles.description}>Use a time zone such as Asia/Kolkata.</p>}
-      {question && (question === 'categoryCode' ? (
-        <select aria-labelledby="application-question" value={values[question]} onChange={(e) => setValues({ ...values, [question]: e.target.value })}>
-          {Object.entries(categoryLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-        </select>
-      ) : (
-        <input key={question} aria-labelledby="application-question" required
-          maxLength={question === 'slug' ? 63 : 500}
-          pattern={question === 'slug' ? '[a-z0-9][a-z0-9\\-]{1,62}' : undefined}
-          type={question === 'contactPhone' ? 'tel' : 'text'}
-          value={values[question] || ''}
-          onChange={(e) => setValues({ ...values, [question]: e.target.value })}
-        />
-      ))}
-      {step === documentsStep && <>
-        <p className={styles.description}>Attach one PDF per item. Each file can be up to 1 MB.</p>
-        {Object.entries(documentLabels).map(([key, label]) => (
-          <label className={styles.upload} key={key}>
-            {label}
-            <input type="file" accept=".pdf,application/pdf"
-              onChange={(e) => setFiles({ ...files, [key]: e.target.files?.[0] })} />
-            {files[key] && <small>Selected file: {files[key]?.name}</small>}
-          </label>
-        ))}
-      </>}
-      {step === reviewStep && <>
-        <p className={styles.description}>Check your details and files before sending them to Turno for verification.</p>
-        <dl className={styles.review}>
-          {Object.entries(labels).map(([key, label]) => (
-            <div key={key}><dt>{label}</dt><dd>{key === 'categoryCode' ? categoryLabels[values[key]] : values[key]}</dd></div>
-          ))}
-          {Object.entries(documentLabels).map(([key, label]) => (
-            <div key={key}><dt>{label}</dt><dd>{files[key]?.name}</dd></div>
-          ))}
-        </dl>
+  }}>
+    <div className={styles.questionBody}>
+      {step === 'details' ? <>
+        <h1>Tell us about your business</h1>
+        <p className={styles.kicker}>Signed in as {email}</p>
+        <label className={styles.inputLabel}>Business name
+          <input autoComplete="organization" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <fieldset className={styles.categories}>
+          <legend>What kind of business do you run?</legend>
+          <div>{categories.map(([value,label,Icon]) => <label key={value}>
+            <input type="radio" name="category" required checked={categoryCode === value} onChange={() => setCategory(value)} />
+            <Icon aria-hidden="true" size={24} />
+            <span>{label}</span>
+            {categoryCode === value && <Check className={styles.categoryCheck} size={16} aria-hidden="true" />}
+          </label>)}</div>
+        </fieldset>
+        <label className={styles.inputLabel}>How many people work here?
+          <select required value={staffSize} onChange={(event) => setStaffSize(event.target.value)}>
+            <option value="" disabled>Select team size</option>
+            <option value="1">Just me</option><option value="2-5">2–5 people</option><option value="6-15">6–15 people</option>
+            <option value="16-50">16–50 people</option><option value="51+">51 or more people</option>
+          </select>
+        </label>
+      </> : <>
+        <h1>Where’s your business?</h1>
+        <p className={styles.description}>Choose your city, then mark your entrance or building on the map.</p>
+        <BusinessLocation {...locationData} onChange={updateLocation} />
       </>}
       {error && <p role="alert">{error}</p>}
-      <div className={styles.actions}>
-        {step > 0 && <button type="button" className={styles.secondary} disabled={busy}
-          onClick={() => { setError(''); setStep(step - 1); window.scrollTo(0, 0); }}>Back</button>}
-        <button type="submit" className={styles.primary} disabled={busy}>
-          {busy ? 'Please wait…' : step === reviewStep ? 'Submit for verification' : 'Continue'}
-        </button>
-      </div>
-    </form>
-  );
+    </div>
+    <div className={styles.formActions}>
+      {step === 'location' && <button type="button" className={styles.secondary} disabled={busy} onClick={() => {
+        setError(''); setStep('details');
+      }}><ArrowLeft size={17} aria-hidden="true" /> Back</button>}
+      <button className={styles.primary} disabled={busy}>
+        {busy ? 'Creating workspace…' : step === 'details' ? 'Continue' : 'Create workspace'} <ArrowRight size={17} aria-hidden="true" />
+      </button>
+    </div>
+  </form>;
 }

@@ -75,6 +75,12 @@ export class PaymentsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('payments/orders/:orderId/status')
+  orderStatus(@CurrentUser() user: AuthenticatedPrincipal, @Param('orderId') id: string) {
+    return this.payments.customerOrderStatus(user.userId, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post('payments/orders/:orderId/simulate-capture')
   devSimulateCapture(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -110,7 +116,6 @@ export class PaymentsController {
     @Headers('x-razorpay-event-id') eventId: string | undefined,
     @Body() body: RazorpayWebhookPayload,
   ) {
-    const raw = req.rawBody ?? JSON.stringify(body);
-    return this.payments.handleRazorpayWebhook(raw, signature, eventId, body);
+    return this.payments.handleRazorpayWebhook(req.rawBody, signature, eventId, body);
   }
 }

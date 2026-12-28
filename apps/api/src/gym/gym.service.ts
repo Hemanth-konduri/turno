@@ -403,18 +403,19 @@ export class GymService {
         plan_snapshot: PlanSnapshot;
         secret_encrypted: Buffer | null;
         version: number | null;
+        eligible_today: boolean;
       }>(
         `SELECT m.id, m.business_id, m.customer_user_id, m.status,
                 m.starts_on::text, m.ends_on::text, m.plan_snapshot,
-                mc.secret_encrypted, mc.version
+                mc.secret_encrypted, mc.version,
+                EXISTS(SELECT 1 FROM business_branches br WHERE br.id=m.home_branch_id
+                  AND (now() AT TIME ZONE br.timezone)::date BETWEEN m.starts_on AND m.ends_on
+                  AND NOT EXISTS(SELECT 1 FROM membership_freezes f WHERE f.membership_id=m.id AND f.status IN ('active','scheduled')
+                    AND (now() AT TIME ZONE br.timezone)::date BETWEEN f.starts_on AND f.ends_on)) AS eligible_today
          FROM memberships m
          LEFT JOIN membership_credentials mc
            ON mc.membership_id = m.id AND mc.revoked_at IS NULL
-         WHERE m.id = $1 AND EXISTS(SELECT 1 FROM business_branches br WHERE br.id=m.home_branch_id
-           AND (now() AT TIME ZONE br.timezone)::date BETWEEN m.starts_on AND m.ends_on
-           AND NOT EXISTS(SELECT 1 FROM membership_freezes f WHERE f.membership_id=m.id AND f.status IN ('active','scheduled')
-             AND (now() AT TIME ZONE br.timezone)::date BETWEEN f.starts_on AND f.ends_on))
-           AND ($2::uuid IS NULL OR (m.business_id=$2 AND m.home_branch_id=$3))`,
+         WHERE m.id = $1 AND ($2::uuid IS NULL OR (m.business_id=$2 AND m.home_branch_id=$3))`,
         [membershipId,desk?.business,desk?.branch],
       );
       const row = res.rows[0];
@@ -427,6 +428,9 @@ export class GymService {
         throw new ConflictException(
           `QR check-in pass is unavailable while membership is "${row.status}".`,
         );
+      }
+      if (!row.eligible_today) {
+        throw new ConflictException('QR check-in pass is unavailable outside the active membership dates or during a freeze.');
       }
       if (!row.secret_encrypted || !row.version) {
         throw new ConflictException('No active QR credential for this membership.');

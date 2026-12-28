@@ -64,6 +64,30 @@ export class BusinessesController {
     return this.businesses.setWebsitePublication(user.userId, id, body.published);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Post('business-applications/workspace')
+  createPrivateWorkspace(@CurrentUser() user: AuthenticatedPrincipal, @Body() body: { name: string; city: string; categoryCode: BusinessCategoryCode; staffSize: string; address: string; latitude: number; longitude: number }) {
+    return this.businesses.createPrivateWorkspace(user.userId,body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('business-applications/workspace/:id')
+  privateWorkspace(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string) {
+    return this.businesses.privateWorkspace(user.userId,id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('business-applications/workspace/:id/setup')
+  privateSetup(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string, @Body() body: Record<string,unknown>) {
+    return this.businesses.privateWorkspace(user.userId,id,body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('business-applications/workspace/:id/verify')
+  workspaceVerification(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string, @Body() body: { legalName: string; documents: Record<string,string> }) {
+    return this.businesses.submitWorkspaceVerification(user.userId,id,body);
+  }
+
   // Apply to onboard a new business
   @UseGuards(JwtAuthGuard)
   @Post('businesses/apply')

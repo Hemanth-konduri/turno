@@ -47,6 +47,8 @@ export interface BranchSummary {
   city?: string;
   state?: string;
   postal_code?: string;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
 }
 
 export interface ApplicationRow {
@@ -57,6 +59,8 @@ export interface ApplicationRow {
   status: 'draft' | 'pending_review' | 'approved' | 'rejected' | 'suspended';
   contactEmail: string | null;
   mobileVerified?: boolean;
+  teamSize?: string | null;
+  published?: boolean;
   contactPhone: string | null;
   legalName: string;
   description: string;

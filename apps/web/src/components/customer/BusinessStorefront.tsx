@@ -1,4 +1,5 @@
 'use client';
+import { RazorpayPayment } from './RazorpayPayment';
 import { MarketHeader, Photo, Save, useSaved } from './Marketplace';
 
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -854,12 +855,7 @@ export function BusinessStorefront({
                         {bookingBusy ? 'Processing…' : 'Complete test payment'}
                       </button>
                     ) : (
-                      <p className="text-xs text-[#436175]">
-                        Order reference:{' '}
-                        <code className="font-mono">
-                          {pendingOrder.providerOrderId || pendingOrder.id}
-                        </code>
-                      </p>
+                      <RazorpayPayment key={pendingOrder.id} order={pendingOrder} onPaid={() => setPaymentDone(true)} />
                     )}
                   </div>
                 )}
@@ -1334,6 +1330,10 @@ export function BusinessStorefront({
                             {formatMoney(membershipOrder.order.amountMinor)})
                           </button>
                         )}
+                      {!membershipOrder.paid && !membershipOrder.order.mockMode && (
+                        <RazorpayPayment key={membershipOrder.order.id} order={membershipOrder.order}
+                          onPaid={() => setMembershipOrder((current) => current ? { ...current, paid: true } : current)} />
+                      )}
                     </div>
                   )}
 

@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   startRegistration,
   startAuthentication,
@@ -30,6 +30,10 @@ export function PasskeyForm({
   const business = scope === 'business';
   const [workspace, setWorkspace] = useState(false);
   const [idValue, setIdValue] = useState(slug);
+  const [staffInvite, setStaffInvite] = useState(false);
+  useEffect(() => {
+    setStaffInvite(location.hash.startsWith('#staff='));
+  }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -92,7 +96,7 @@ export function PasskeyForm({
       await portal(scope, 'passkeys/finish', { id, response });
       history.replaceState(null, '', location.pathname);
       location.replace(
-        scope === 'admin' ? '/admin/dashboard' : activate ? '/business/workspace/setup' : '/business/workspace',
+        scope === 'admin' ? '/admin/dashboard' : activate && !staffInvite ? '/business/workspace/setup' : '/business/workspace',
       );
     } catch (e) {
       const err = e as Error;
@@ -239,7 +243,7 @@ export function PasskeyForm({
           Back
         </button>
       )}
-      {business && !workspace && (
+      {business && (staffInvite || !workspace) && (
         <div className="ta-links">
           <a
             href={

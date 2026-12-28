@@ -46,6 +46,7 @@ async function handle(
       '/auth/invitations/accept',
       '/businesses/apply',
       '/business-applications/mine',
+      '/business-applications/workspace',
       '/business-applications/activate',
       '/business-applications/requirements',
       '/business-applications/revise',
@@ -64,11 +65,12 @@ async function handle(
       '/public/queue/recover/request-otp',
       '/public/queue/recover/verify',
     ].includes(path) ||
+      /^\/business-applications\/workspace\/[\da-f-]{36}(?:\/(?:setup|verify))?$/.test(path) ||
       /^\/me\/notifications\/[\da-f-]{36}\/read$/.test(path) ||
       /^\/memberships\/[\da-f-]{36}\/(?:qr-pass|freeze)$/.test(path) ||
       /^\/appointments\/[\da-f-]{36}\/(cancel|reschedule|review)$/.test(path) ||
       /^\/classes\/[\da-f-]{36}\/(?:book|cancel)$/.test(path) ||
-      /^\/payments\/orders\/[\da-f-]{36}\/simulate-capture$/.test(path) ||
+      /^\/payments\/orders\/[\da-f-]{36}\/(?:simulate-capture|status)$/.test(path) ||
       /^\/marketplace\/businesses\/[a-zA-Z0-9_-]+(?:\/coupons\/validate|\/classes)?$/.test(
         path,
       ) ||
@@ -92,7 +94,7 @@ async function handle(
     (scope !== 'customer' &&
       (['/passkeys/begin', '/passkeys/finish'].includes(path) || adminAllowed));
   if (!allowed) return new Response(null, { status: 404 });
-  const maxBodyBytes = ['/businesses/apply', '/business-applications/revise'].includes(path) ? 8500000 : 1450000;
+  const maxBodyBytes = path.endsWith('/verify') && path.startsWith('/business-applications/workspace/') ? 8500000 : ['/businesses/apply', '/business-applications/revise'].includes(path) ? 8500000 : 1450000;
   if (Number(req.headers.get('content-length') || 0) > maxBodyBytes)
     return new Response(null, { status: 413 });
   const body = hasBody ? await req.text() : undefined;

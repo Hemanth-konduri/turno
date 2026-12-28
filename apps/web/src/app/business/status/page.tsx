@@ -25,6 +25,7 @@ export default async function Page() {
     status: string;
     status_reason: string;
     host: string;
+    private_setup?: boolean;
     owner_status: string | null;
     created_at: string;
     updates: { id: string; event_type: string; created_at: string }[];
@@ -77,6 +78,9 @@ export default async function Page() {
               <p className={styles.kicker}>{business.status.replaceAll('_', ' ')}</p>
               {business.status_reason && <p>{business.status_reason}</p>}
             </>
+          )}
+          {business.private_setup && ['draft','pending_review','rejected'].includes(business.status) && (
+            <Link className={styles.secondary} href={'/business/onboarding/' + business.id}>Open private workspace</Link>
           )}
           <section className={styles.history} aria-label="Application activity">
             <h3>Application activity</h3>

@@ -443,16 +443,34 @@ export class PaymentsService {
     });
   }
 
+  async customerOrderStatus(userId: string, orderId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(orderId)) throw new NotFoundException('Payment order not found.');
+    return this.db.withUserTransaction(userId, async (client) => {
+      const status = (await client.query<{ status: string }>(
+        `SELECT CASE WHEN status IN ('created','attempted') AND expires_at <= now()
+                      THEN 'expired' ELSE status END AS status
+           FROM payment_orders WHERE id=$1 AND customer_user_id=$2 AND purpose IN ('appointment','membership')`,
+        [orderId,userId],
+      )).rows[0];
+      if (!status) throw new NotFoundException('Payment order not found.');
+      return status;
+    });
+  }
+
   /**
    * Verified Razorpay webhook handler (idempotent source of truth).
    */
   async handleRazorpayWebhook(
-    rawBody: string | Buffer,
+    rawBody: string | Buffer | undefined,
     signature: string | undefined,
     eventIdHeader: string | undefined,
     payload: RazorpayWebhookPayload,
   ) {
     const cfg = loadConfig();
+    if (!rawBody || !process.env.RAZORPAY_WEBHOOK_SECRET ||
+        cfg.razorpayWebhookSecret === 'dev-razorpay-webhook-secret') {
+      throw new UnauthorizedException('Razorpay webhook is unavailable.');
+    }
     const isValid = verifyRazorpayWebhookSignature(
       rawBody,
       signature,
@@ -714,9 +732,11 @@ export class PaymentsService {
       [input.providerOrderId],
     );
     const order = orderRes.rows[0];
-    if (!order) return;
+    if (!order || order.status === 'paid' || order.status === 'refunded' || order.status === 'partially_refunded') return;
+    if (input.amountMinor !== Number(order.amount_minor) || (input.currency && input.currency !== order.currency)) {
+      throw new ConflictException('Payment capture does not match the checkout order.');
+    }
     if (order.purpose === 'platform_subscription') {
-      if (order.status === 'paid') return;
       if (!this.platformCheckoutConfigured(loadConfig()) ||
           input.amountMinor !== Number(order.amount_minor) || input.currency !== order.currency) {
         throw new ConflictException('Subscription capture does not match the checkout order.');
@@ -760,33 +780,31 @@ export class PaymentsService {
       ],
     );
 
-    if (order.status !== 'paid') {
-      await client.query(
-        `UPDATE payment_orders SET status = 'paid', paid_at = now() WHERE id = $1`,
-        [order.id],
-      );
+    await client.query(
+      `UPDATE payment_orders SET status = 'paid', paid_at = now() WHERE id = $1`,
+      [order.id],
+    );
 
-      // Generate gap-free invoice number
-      const seqRes = await client.query<{ next_counter: string }>(
-        `SELECT app.next_counter($1, 'invoice')::text AS next_counter`,
-        [order.business_id],
-      );
-      const seqNum = seqRes.rows[0].next_counter.padStart(5, '0');
-      const invoiceNumber = `INV-${new Date().getFullYear()}-${seqNum}`;
+    // Generate gap-free invoice number
+    const seqRes = await client.query<{ next_counter: string }>(
+      `SELECT app.next_counter($1, 'invoice')::text AS next_counter`,
+      [order.business_id],
+    );
+    const seqNum = seqRes.rows[0].next_counter.padStart(5, '0');
+    const invoiceNumber = `INV-${new Date().getFullYear()}-${seqNum}`;
 
-      await client.query(
-        `INSERT INTO invoices (business_id, payment_order_id, invoice_number, subtotal_minor, total_minor, currency)
-         VALUES ($1,$2,$3,$4,$4,$5)
-         ON CONFLICT DO NOTHING`,
-        [
-          order.business_id,
-          order.id,
-          invoiceNumber,
-          Number(order.amount_minor),
-          order.currency,
-        ],
-      );
-    }
+    await client.query(
+      `INSERT INTO invoices (business_id, payment_order_id, invoice_number, subtotal_minor, total_minor, currency)
+       VALUES ($1,$2,$3,$4,$4,$5)
+       ON CONFLICT DO NOTHING`,
+      [
+        order.business_id,
+        order.id,
+        invoiceNumber,
+        Number(order.amount_minor),
+        order.currency,
+      ],
+    );
 
     // Reconcile linked appointment (confirm held -> scheduled)
     if (order.reference_type === 'appointment' && order.reference_id) {
