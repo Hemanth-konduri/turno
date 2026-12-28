@@ -8,10 +8,12 @@ type Point = { lat: number; lon: number };
 type Place = Point & { name: string; label: string };
 type Feature = {
   geometry: { coordinates: [number, number] };
-  properties: { name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string; postcode?: string; country?: string };
+  properties: { name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string; postcode?: string; country?: string; type?: string };
 };
 
-const endpoint = (process.env.NEXT_PUBLIC_TURNO_GEOCODER_URL || 'https://photon.komoot.io').replace(/\/$/, '');
+const customEndpoint = (process.env.NEXT_PUBLIC_TURNO_GEOCODER_URL || '').trim().replace(/\/$/, '');
+const geocodeUrl = (path: 'api/' | 'reverse', params: URLSearchParams) =>
+  customEndpoint ? `${customEndpoint}/${path}?${params}` : `/api/geocode?${params}`;
 const tileSize = 256;
 function project(point: Point, zoom: number) {
   const scale = tileSize * 2 ** zoom;
@@ -44,7 +46,7 @@ export function BusinessLocation({ city, address, pin, onChange }: {
       setNotice('');
       try {
         const params = new URLSearchParams({ q:query.trim(), limit:'10', layer:'city' });
-        const response = await fetch(endpoint + '/api/?' + params, { signal:controller.signal });
+        const response = await fetch(geocodeUrl('api/', params), { signal:controller.signal });
         if (!response.ok) throw new Error();
         const data: { features:Feature[] } = await response.json();
         const results = data.features.filter((item) => item.properties.name).map(({geometry,properties}) => ({
@@ -68,13 +70,14 @@ export function BusinessLocation({ city, address, pin, onChange }: {
     if (!reverse) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ lat:String(reverse.lat), lon:String(reverse.lon), limit:'1' });
-    fetch(endpoint + '/reverse?' + params, { signal:controller.signal }).then(async (response) => {
+    fetch(geocodeUrl('reverse', params), { signal:controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error();
       const data: { features:Feature[] } = await response.json();
       if (controller.signal.aborted) return;
       const p = data.features[0]?.properties;
-      const street = p && [[p.housenumber,p.street].filter(Boolean).join(' '),p.district,p.city || city,p.state,p.postcode].filter(Boolean).join(', ');
-      if (street && p?.street) { onChange(city,street,reverse); setNotice('Address found. Check it before continuing.'); }
+      const roadName = p?.street || (p?.type === 'street' ? p?.name : undefined);
+      const street = p && [[p.housenumber,roadName].filter(Boolean).join(' '),p.district,p.city || city,p.state,p.postcode].filter(Boolean).join(', ');
+      if (street && roadName) { onChange(city,street,reverse); setNotice('Address found. Check it before continuing.'); }
       else setNotice('Pin saved. Enter the street address below.');
     }).catch(() => {
       if (!controller.signal.aborted) setNotice('Pin saved. Address lookup is unavailable, so enter the address below.');
