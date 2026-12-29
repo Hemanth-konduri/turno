@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 let envLoaded = false;
+const temporaryDevelopmentKey = randomBytes(32).toString('hex');
 
 export function loadEnvFileIfPresent(): void {
   if (envLoaded) return;
@@ -96,9 +98,9 @@ export function loadConfig(): AppConfig {
   const adminOrigin = normalizeOriginEnv('ADMIN_ORIGIN');
   const appUrl = normalizeOriginEnv('APP_URL') ?? 'http://localhost:4000';
   const databaseUrl =
-    process.env.DATABASE_URL ??
-    'postgresql://postgres:postgres@localhost:5432/turno';
+    process.env.DATABASE_URL || 'postgresql://localhost:5432/turno';
   if (process.env.NODE_ENV === 'production') {
+    if (!process.env.JWT_SECRET) throw new Error('Configure JWT_SECRET.');
     if (
       !process.env.PORTAL_GATEWAY_SECRET ||
       process.env.PORTAL_GATEWAY_SECRET.length < 32
@@ -133,7 +135,7 @@ export function loadConfig(): AppConfig {
     databaseSsl: shouldUseDatabaseSsl(databaseUrl),
     databaseSslRejectUnauthorized: shouldRejectUnauthorizedSsl(),
     jwtSecret:
-      process.env.JWT_SECRET ?? 'dev-super-secret-change-in-production-32chars',
+      process.env.JWT_SECRET || temporaryDevelopmentKey,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
     appUrl,
     webUrl,
@@ -141,7 +143,7 @@ export function loadConfig(): AppConfig {
     razorpayKeyId: process.env.RAZORPAY_KEY_ID ?? '',
     razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET ?? '',
     razorpayWebhookSecret:
-      process.env.RAZORPAY_WEBHOOK_SECRET ?? 'dev-razorpay-webhook-secret',
+      process.env.RAZORPAY_WEBHOOK_SECRET ?? '',
     enableJobs: process.env.ENABLE_JOBS !== 'false',
     supabaseUrl: process.env.SUPABASE_URL ?? '',
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? '',

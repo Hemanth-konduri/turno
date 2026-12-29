@@ -13,11 +13,7 @@
     "dev:web": "npm run dev --workspace=@turno/web",
     "build": "npm run build --workspace=@turno/shared && npm run build --workspace=@turno/api && npm run build --workspace=@turno/web",
     "typecheck": "npm run typecheck --workspace=@turno/shared && npm run typecheck --workspace=@turno/api && npm run typecheck --workspace=@turno/web",
-    "test": "npm test --workspace=@turno/shared && npm test --workspace=@turno/api",
-    "db:up": "docker compose up -d postgres",
-    "db:down": "docker compose down",
-    "db:seed": "node db/seed.mjs",
-    "db:migrate:auth": "node db/migrate-auth.mjs"
+    "test": "npm test --workspace=@turno/shared && npm test --workspace=@turno/api"
   },
   "engines": {
     "node": ">=20.0.0"
