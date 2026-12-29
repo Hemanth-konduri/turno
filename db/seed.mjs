@@ -81,6 +81,11 @@ async function main() {
     await client.query(seedSql);
 
     await client.query(await readFile(resolve(rootDir, 'db/04-portal-auth.sql'), 'utf8'));
+    await client.query(await readFile(resolve(rootDir, 'db/05-favourites.sql'), 'utf8'));
+
+    console.log('Applying db/seed-rich.sql...');
+    const richSql = await readFile(resolve(rootDir, 'db/seed-rich.sql'), 'utf8');
+    await client.query(richSql);
     console.log('Seed completed successfully.');
     console.log('Demo accounts (password: Password123!):');
     console.log('  Super Admin : admin@turno.local');
