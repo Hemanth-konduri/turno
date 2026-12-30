@@ -6,7 +6,7 @@ export default async function Page() {
   const s = await session('customer');
   if (!s?.verified) redirect('/business/verify?next=/business/apply');
   return (
-    <BusinessOnboarding>
+    <BusinessOnboarding illustrated>
       <BusinessApplication email={s.email} />
     </BusinessOnboarding>
   );

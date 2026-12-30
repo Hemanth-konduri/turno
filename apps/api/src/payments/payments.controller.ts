@@ -81,6 +81,12 @@ export class PaymentsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('payments/orders/:orderId/confirm')
+  confirmCustomerPayment(@CurrentUser() user: AuthenticatedPrincipal, @Param('orderId') id: string, @Body() body: { paymentId: string }) {
+    return this.payments.confirmCustomerPayment(user.userId,id,body?.paymentId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post('payments/orders/:orderId/simulate-capture')
   devSimulateCapture(
     @CurrentUser() user: AuthenticatedPrincipal,

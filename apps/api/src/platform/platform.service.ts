@@ -1,3 +1,4 @@
+import { sendOnboardingEmail } from './onboarding-email';
 import { validDocumentTypes } from '../businesses/application-requirements';
 import { generateOpaqueToken, sha256Buffer } from '../auth/crypto.util';
 import { loadConfig } from '../config/env';
@@ -69,6 +70,8 @@ export class PlatformService {
         contact_phone: string | null;
         mobile_verified: boolean;
         team_size: string | null;
+        details_requested: boolean;
+        assisted_onboarding: boolean;
         published: boolean;
         owner_email: string;
         legal_name: string;
@@ -86,6 +89,8 @@ export class PlatformService {
         `SELECT
            b.id, b.name, b.slug, b.category_code, b.status, b.contact_email, b.contact_phone,b.application_mobile_verified_at IS NOT NULL AS mobile_verified,b.legal_name,b.description,(SELECT row_to_json(br) FROM business_branches br WHERE br.business_id=b.id ORDER BY br.created_at LIMIT 1) AS branch,
            b.settings->>'onboardingStaffSize' AS team_size,
+           b.settings ? 'verificationRequest' AS details_requested,
+           b.settings ? 'onboardingCity' AS assisted_onboarding,
            (b.status='approved' AND b.settings->>'websitePublished' IS DISTINCT FROM 'false') AS published,
            u.email AS owner_email,u.full_name AS owner_name, b.created_at::text,
            (SELECT json_build_object('plan',bs.plan_code,'status',bs.status,'end',bs.current_period_end)
@@ -130,6 +135,8 @@ export class PlatformService {
         contactPhone: r.contact_phone,
         mobileVerified: r.mobile_verified,
         teamSize: r.team_size,
+        detailsRequested: r.details_requested,
+        assistedOnboarding: r.assisted_onboarding,
         published: r.published,
         legalName: r.legal_name,
         description: r.description,
@@ -194,6 +201,32 @@ export class PlatformService {
       });
       return { status };
     });
+  }
+
+  async requestBusinessDetails(adminUserId: string, businessId: string, instructions: unknown) {
+    if (typeof instructions !== 'string' || instructions.trim().length > 1500) {
+      throw new BadRequestException('Enter instructions up to 1,500 characters.');
+    }
+    const note = instructions.trim() || 'Please upload the documents listed on your verification page.';
+    const business = await this.db.withUserTransaction(adminUserId, async (client) => {
+      const updated = (await client.query<{ name: string; email: string }>(
+        `UPDATE businesses b SET settings=jsonb_set(b.settings,'{verificationRequest}',to_jsonb($2::text))
+           FROM users u WHERE b.id=$1 AND b.owner_user_id=u.id AND b.status='draft'
+           AND b.deleted_at IS NULL AND b.settings ? 'onboardingCity' AND u.email_verified_at IS NOT NULL
+           RETURNING b.name,u.email`, [businessId,note],
+      )).rows[0];
+      if (!updated) throw new BadRequestException('Document requests are available for new business drafts.');
+      await this.rbac.writeAuditLog(client,{businessId,actorUserId:adminUserId,actorKind:'super_admin',action:'business.details_requested',entityType:'business',entityId:businessId,reason:note});
+      return updated;
+    });
+    const link = loadConfig().webUrl + '/business/onboarding/' + encodeURIComponent(businessId);
+    const sent = await sendOnboardingEmail({
+      to: business.email,
+      subject: 'Submit your Turno verification documents',
+      text: 'Turno is ready to verify ' + business.name + '. Sign in with your verified business email to upload your documents.\n\n' + note + '\n\n' + link,
+    });
+    if (sent) return { delivery: 'sent', email: business.email };
+    return { delivery:'manual',email:business.email,link };
   }
 
   async decideApplication(
@@ -345,36 +378,17 @@ export class PlatformService {
         };
       },
     );
-    if (
-      result.activationUrl &&
-      process.env.RESEND_API_KEY &&
-      process.env.INVITATION_FROM
-    ) {
-      try {
-        const delivery = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          signal: AbortSignal.timeout(8000),
-          headers: {
-            authorization: 'Bearer ' + process.env.RESEND_API_KEY,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: process.env.INVITATION_FROM,
-            to: [result.email],
-            subject: 'Activate your approved Turno workspace',
-            text: [
-              'Your Turno application is approved. Use this single-use link within 24 hours to register your passkey.',
-              result.activationUrl,
-              'Customer website: ' + result.website,
-              'Staff sign-in: ' + result.staffUrl,
-            ].join('\n\n'),
-          }),
-        });
-        if (delivery.ok)
-          return { ...result, delivery: 'sent', activationUrl: undefined };
-      } catch {
-        /* Approval has committed. The reviewer can deliver the invitation manually. */
-      }
+    if (result.activationUrl && await sendOnboardingEmail({
+      to: result.email,
+      subject: 'Activate your approved Turno workspace',
+      text: [
+        'Your Turno application is approved. Use this single-use link within 24 hours to register your passkey.',
+        result.activationUrl,
+        'Customer website: ' + result.website,
+        'Staff sign-in: ' + result.staffUrl,
+      ].join('\n\n'),
+    })) {
+      return { ...result, delivery: 'sent', activationUrl: undefined };
     }
     return { ...result, delivery: result.activationUrl ? 'manual' : undefined };
   }

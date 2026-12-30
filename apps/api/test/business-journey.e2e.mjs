@@ -40,7 +40,7 @@ const managerId = randomUUID();
 const doctorId = randomUUID();
 const receptionistId = randomUUID();
 const adminId = randomUUID();
-const slug = 'phase9-' + ownerId.slice(0, 8);
+let slug = 'phase9-' + ownerId.slice(0, 8);
 const email = slug + '@example.invalid';
 const adminEmail = slug + '-admin@example.invalid';
 const name = 'Phase 9 QA ' + fixture.label + ' ' + ownerId.slice(0, 8);
@@ -168,23 +168,43 @@ try {
   const ownerCookie = 'turno_customer=' + await sessions.issue(client, ownerId, 'customer', origin.origin, null, true);
   const adminCookie = 'turno_admin=' + await sessions.issue(client, adminId, 'admin', adminOrigin.origin, null, true);
   const applyPage = await http('/business/apply', { cookie: ownerCookie });
-  assert.ok(applyPage.status === 200 && applyPage.text.includes('Owner full name'), 'Application page failed to load (' + applyPage.status + ').');
+  assert.ok(applyPage.status === 200 && applyPage.text.includes('Tell us about your business'), 'Application page failed to load (' + applyPage.status + ').');
   step = 'application submission and requirements';
   const { data: requirements } = await json('customer', 'business-applications/requirements?category=' + category, { cookie: ownerCookie });
   const pdf = Buffer.from('%PDF-1.4\n% synthetic test document\n%%EOF').toString('base64');
   assert.ok(requirements.some(({ type }) => type === 'owner_identity'));
   assert.ok(requirements.some(({ type }) => type === category + '_evidence'), 'Category-specific evidence is required.');
-  const { data: application } = await json('customer', 'businesses/apply', {
-    method: 'POST', cookie: ownerCookie,
-    body: { ownerName: 'Phase 9 Test Owner', contactPhone: '+919000000000', name, legalName: name, slug, categoryCode: category,
-      description: 'Disposable test ' + fixture.label, branchName: 'Main branch', addressLine1: '1 Test Street', city: 'Rajamundry',
-      state: 'Andhra Pradesh', postalCode: '533296', timezone: 'Asia/Kolkata',
-      documents: Object.fromEntries(requirements.map(({ type }) => [type, pdf])) },
+  const { data: draft } = await json('customer', 'business-applications/workspace', {
+    method:'POST', cookie:ownerCookie, body:{ name,categoryCode:category,staffSize:'2-5',city:'Rajamundry',
+      address:'1 Synthetic Test Street',latitude:17.005045,longitude:81.780473 },
   });
-  businessId = application.businessId;
-  assert.ok(businessId);
-  assert.match((await http('/business/status', { cookie: ownerCookie })).text, /Verification in progress/);
-  console.log('PASS registration and pending status');
+  businessId = draft.businessId;
+  const record = (await client.query(
+    "SELECT b.slug,b.status,br.id AS branch_id FROM businesses b JOIN business_branches br ON br.business_id=b.id WHERE b.id=$1",
+    [businessId],
+  )).rows[0];
+  assert.equal(record.status,'draft');
+  const application = { branchId:record.branch_id };
+  slug = record.slug;
+  const path = 'business-applications/workspace/' + businessId;
+  const upload = { legalName:name,documents:Object.fromEntries(requirements.map(({type}) => [type,pdf])) };
+  await json('customer',path,{cookie:ownerCookie},404);
+  await json('customer',path + '/verify',{method:'POST',cookie:ownerCookie,body:upload},404);
+  await json('customer','business-applications/activate',{method:'POST',cookie:ownerCookie,body:{id:businessId}},403);
+  assert.equal((await http('/api/portal/customer/' + path + '/setup',{method:'POST',cookie:ownerCookie,body:{}})).status,404);
+  step = 'admin request and protected document link';
+  const {data:request} = await json('admin','admin/applications/' + businessId + '/request-details',
+    {method:'POST',cookie:adminCookie,body:{instructions:'Please upload the synthetic verification documents.'}});
+  assert.equal(request.delivery,'manual');
+  assert.equal(request.email,email);
+  assert.equal(new URL(request.link).pathname,'/business/onboarding/' + businessId);
+  const stranger = 'turno_customer=' + await sessions.issue(client,adminId,'customer',origin.origin,null,true);
+  await json('customer',path,{cookie:stranger},404);
+  const documentPage = await http(new URL(request.link).pathname,{cookie:ownerCookie});
+  assert.ok(documentPage.status === 200 && documentPage.text.includes('synthetic verification documents'), 'Owner upload page did not render the request.');
+  await json('customer',path + '/verify',{method:'POST',cookie:ownerCookie,body:upload});
+  assert.match((await http('/business/status',{cookie:ownerCookie})).text,/Verification in progress/);
+  console.log('PASS intake, no private setup, owner-only document request, secure manual delivery and submission');
 
   step = 'admin document review and corrections';
   const applications = async () => (await json('admin', 'admin/applications?status=pending_review', { cookie: adminCookie })).data;
@@ -213,7 +233,12 @@ try {
   for (const doc of revised) if (!latest.has(doc.docType)) latest.set(doc.docType, doc);
   assert.notEqual(latest.get('owner_identity').id, identity.id);
   for (const doc of latest.values()) await review(doc.id, 'approved');
-  await decide('approved');
+  const {data: approval} = await decide('approved');
+  assert.equal(approval.delivery,'manual');
+  assert.match(approval.activationUrl,/\/business\/activate/);
+  const domain = (await client.query("SELECT host,kind,is_primary FROM business_domains WHERE business_id=$1 AND kind='platform_subdomain'",[businessId])).rows[0];
+  assert.equal(domain.host, slug + '.' + (process.env.PLATFORM_BASE_DOMAIN || 'turno.local'));
+  assert.equal(domain.is_primary,true);
   assert.match((await http('/business/status', { cookie: ownerCookie })).text, /Set up owner passkey/);
   console.log('PASS approval gate, private PDF, rejection, replacement and approval');
 

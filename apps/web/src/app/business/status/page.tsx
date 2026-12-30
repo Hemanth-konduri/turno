@@ -26,6 +26,7 @@ export default async function Page() {
     status_reason: string;
     host: string;
     private_setup?: boolean;
+    details_requested?: boolean;
     owner_status: string | null;
     created_at: string;
     updates: { id: string; event_type: string; created_at: string }[];
@@ -33,7 +34,7 @@ export default async function Page() {
     rejected_documents: { doc_type: string; rejection_reason: string }[];
   }[] = await r.json();
   return (
-    <BusinessOnboarding>
+    <BusinessOnboarding illustrated>
       <p className={styles.kicker}>Business onboarding</p>
       <h1>Your applications</h1>
       {!rows.length && <p className={styles.description}>You have no applications yet.</p>}
@@ -75,12 +76,13 @@ export default async function Page() {
             </>
           ) : (
             <>
-              <p className={styles.kicker}>{business.status.replaceAll('_', ' ')}</p>
+              <p className={styles.kicker}>{business.status === 'draft' && business.private_setup ? 'Details received' : business.status.replaceAll('_', ' ')}</p>
               {business.status_reason && <p>{business.status_reason}</p>}
+              {business.status === 'draft' && business.private_setup && <p>{business.details_requested ? 'Turno has requested verification documents.' : 'Turno will contact you about verification and next steps.'}</p>}
             </>
           )}
-          {business.private_setup && ['draft','pending_review','rejected'].includes(business.status) && (
-            <Link className={styles.secondary} href={'/business/onboarding/' + business.id}>Open private workspace</Link>
+          {business.status === 'draft' && business.details_requested && (
+            <Link className={styles.secondary} href={'/business/onboarding/' + business.id}>Upload verification documents</Link>
           )}
           <section className={styles.history} aria-label="Application activity">
             <h3>Application activity</h3>

@@ -1,9 +1,11 @@
 import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
+import { AuthShell } from './AuthShell';
 import type { ReactNode } from 'react';
 import styles from './business-onboarding.module.css';
 
-export function BusinessOnboarding({ children }: { children: ReactNode }) {
+export function BusinessOnboarding({ children, illustrated = false }: { children: ReactNode; illustrated?: boolean }) {
+  if (illustrated) return <AuthShell business><div className={styles.illustrated}>{children}</div></AuthShell>;
   return (
     <div className={styles.shell}>
       <header>

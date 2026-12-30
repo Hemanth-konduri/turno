@@ -240,7 +240,7 @@ export function DiscoverPlaces({
     return () => window.removeEventListener('pageshow', load);
   }, []);
   const canPreview =
-    process.env.NODE_ENV === 'development' && available && places.length < 4;
+    process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SHOW_SAMPLE_LISTINGS === 'true' && available && places.length < 4;
   const [samples, setSamples] = useState(!places.length);
   const demo = canPreview && samples && !city;
   const near: Listing[] = demo

@@ -475,7 +475,8 @@ export function BusinessStorefront({
 
   async function submitBooking(e: React.FormEvent) {
     e.preventDefault();
-    if (bookingBusy || confirmedAppointment || !user) return;
+    if (!user) { window.location.assign(loginHref); return; }
+    if (bookingBusy || confirmedAppointment) return;
     if (
       slotsLoading ||
       !selectedSlot ||
@@ -686,14 +687,14 @@ export function BusinessStorefront({
               className="mk-btn"
               href={
                 canBook || business.branches.length > 1
-                  ? '#booking-checkout-form'
+                  ? (user ? '#booking-checkout-form' : loginHref)
                   : hasPlans
                     ? '#plans'
                     : '#about'
               }
             >
               {canBook
-                ? 'Book a visit'
+                ? (user ? 'Book a visit' : 'Log in to book')
                 : business.branches.length > 1
                   ? 'Choose a branch'
                   : hasPlans

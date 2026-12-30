@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { session, upstream } from '@/lib/portal-server';
 import { BusinessOnboarding } from '@/components/auth/BusinessOnboarding';
-import { PrivateSetup, type PrivateWorkspace } from './PrivateSetup';
+import { VerificationUpload } from './PrivateSetup';
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -11,10 +11,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const result = await upstream('/business-applications/workspace/' + id,'customer');
   if (result.status === 404) redirect('/business/status');
   if (!result.ok) throw new Error('Could not load the private workspace.');
-  const workspace: PrivateWorkspace = await result.json();
-  const requirements = workspace.status === 'draft'
-    ? await upstream('/business-applications/requirements?category=' + encodeURIComponent(workspace.category_code),'customer')
-    : null;
-  return <BusinessOnboarding><PrivateSetup id={id} initial={workspace}
-    requirements={requirements?.ok ? await requirements.json() : null} /></BusinessOnboarding>;
+  const request: { name: string; category_code: string; instructions: string } = await result.json();
+  const requirements = await upstream('/business-applications/requirements?category=' + encodeURIComponent(request.category_code),'customer');
+  return <BusinessOnboarding illustrated><VerificationUpload id={id} name={request.name} instructions={request.instructions}
+    requirements={requirements.ok ? await requirements.json() : []} /></BusinessOnboarding>;
 }

@@ -564,23 +564,18 @@ export class BusinessesService {
     });
   }
 
-  async privateWorkspace(userId: string, id: string, setup?: Record<string, unknown>) {
+  async verificationRequest(userId: string, id: string) {
     if (requestScope.getStore()?.scope !== 'customer') throw new ForbiddenException('Use your verified owner account.');
     return this.db.withServiceTransaction(async (client) => {
-      const business = (await client.query(
-        "SELECT name,slug,category_code,status,settings->>'onboardingCity' AS city FROM businesses WHERE id=$1 AND owner_user_id=$2 AND status IN ('draft','pending_review','rejected') AND settings ? 'onboardingCity' AND deleted_at IS NULL FOR UPDATE",
-        [id,userId],
+      const request = (await client.query(
+        `SELECT b.name,b.category_code,b.settings->>'verificationRequest' AS instructions
+           FROM businesses b JOIN users u ON u.id=b.owner_user_id
+           WHERE b.id=$1 AND b.owner_user_id=$2 AND b.status='draft' AND b.deleted_at IS NULL
+             AND b.settings ? 'onboardingCity' AND b.settings ? 'verificationRequest'
+             AND u.status='active' AND u.email_verified_at IS NOT NULL`, [id,userId],
       )).rows[0];
-      if (!business) throw new NotFoundException('Private workspace unavailable.');
-      if (setup) {
-        if (!['branch','provider','service'].includes(String(setup.record))) throw new BadRequestException('Choose a setup item.');
-        const recordId = await saveRecord(client,id,setup,this.planLimits);
-        await this.rbac.writeAuditLog(client,{businessId:id,actorUserId:userId,action:'workspace.save',entityType:String(setup.record),entityId:recordId});
-      }
-      const branches = (await client.query("SELECT id,name,city,address_line1,timezone,operating_hours FROM business_branches WHERE business_id=$1 AND status='active' ORDER BY created_at",[id])).rows;
-      const services = (await client.query('SELECT id,name,price_minor,duration_minutes FROM services WHERE business_id=$1 AND is_active ORDER BY name',[id])).rows;
-      const team = (await client.query("SELECT id,display_name FROM provider_profiles WHERE business_id=$1 AND status='active' ORDER BY display_name",[id])).rows;
-      return { ...business, branches, services, team };
+      if (!request) throw new NotFoundException('No open document request.');
+      return request;
     });
   }
 
@@ -588,8 +583,7 @@ export class BusinessesService {
     if (typeof input.legalName !== 'string' || !input.legalName.trim() || input.legalName.length > 150) {
       throw new BadRequestException('Enter your registered business name.');
     }
-    const workspace = await this.privateWorkspace(userId,id);
-    if (!workspace.branches.length) throw new BadRequestException('Add your business location first.');
+    const workspace = await this.verificationRequest(userId,id);
     const requirements = await this.applicationRequirements(workspace.category_code);
     const documents = requirements.map(({ type,label }) => {
       const encoded = input.documents?.[type];
@@ -601,7 +595,7 @@ export class BusinessesService {
     });
     return this.db.withServiceTransaction(async (client) => {
       const updated = await client.query(
-        "UPDATE businesses SET legal_name=$3,status='pending_review' WHERE id=$1 AND owner_user_id=$2 AND status='draft' AND deleted_at IS NULL RETURNING id",
+        "UPDATE businesses SET legal_name=$3,status='pending_review' WHERE id=$1 AND owner_user_id=$2 AND status='draft' AND deleted_at IS NULL AND settings ? 'verificationRequest' RETURNING id",
         [id,userId,input.legalName.trim()],
       );
       if (!updated.rowCount) throw new ConflictException('This workspace has already been submitted.');
@@ -848,7 +842,7 @@ export class BusinessesService {
   async applicationsFor(userId: string) {
     return (
       await this.db.query(
-        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,b.created_at,b.settings ? 'onboardingCity' AS private_setup,(SELECT status FROM business_members WHERE business_id=b.id AND user_id=b.owner_user_id) AS owner_status,
+        `SELECT b.id,b.name,b.status,b.status_reason,b.slug,d.host,b.created_at,b.settings ? 'onboardingCity' AS private_setup,b.settings ? 'verificationRequest' AS details_requested,(SELECT status FROM business_members WHERE business_id=b.id AND user_id=b.owner_user_id) AS owner_status,
         COALESCE((SELECT json_agg(update_row ORDER BY update_row.created_at DESC) FROM (
           SELECT id,event_type,created_at FROM notifications WHERE user_id=$1 AND business_id=b.id
             AND related_type='business_application' AND channel='in_app' ORDER BY created_at DESC LIMIT 15

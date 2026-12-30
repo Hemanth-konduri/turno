@@ -65,12 +65,12 @@ async function handle(
       '/public/queue/recover/request-otp',
       '/public/queue/recover/verify',
     ].includes(path) ||
-      /^\/business-applications\/workspace\/[\da-f-]{36}(?:\/(?:setup|verify))?$/.test(path) ||
+      /^\/business-applications\/workspace\/[\da-f-]{36}(?:\/verify)?$/.test(path) ||
       /^\/me\/notifications\/[\da-f-]{36}\/read$/.test(path) ||
       /^\/memberships\/[\da-f-]{36}\/(?:qr-pass|freeze)$/.test(path) ||
       /^\/appointments\/[\da-f-]{36}\/(cancel|reschedule|review)$/.test(path) ||
       /^\/classes\/[\da-f-]{36}\/(?:book|cancel)$/.test(path) ||
-      /^\/payments\/orders\/[\da-f-]{36}\/(?:simulate-capture|status)$/.test(path) ||
+      /^\/payments\/orders\/[\da-f-]{36}\/(?:simulate-capture|status|confirm)$/.test(path) ||
       /^\/marketplace\/businesses\/[a-zA-Z0-9_-]+(?:\/coupons\/validate|\/classes)?$/.test(
         path,
       ) ||
@@ -84,7 +84,7 @@ async function handle(
       /^\/support\/tickets\/[\da-f-]{36}(?:\/messages)?$/.test(path));
   const adminAllowed =
     staff &&
-    (/^\/admin\/(overview|applications(?:\/[\da-f-]{36}\/(?:decision|documents\/[\da-f-]{36}\/review))?|documents\/[\da-f-]{36}|plans(?:\/[a-zA-Z0-9_-]+)?|businesses\/[\da-f-]{36}\/subscription|finance\/reconciliation|reviews(?:\/[\da-f-]{36}\/moderation)?|announcements|settings(?:\/[a-zA-Z0-9_-]+)?|audit-logs|support\/tickets(?:\/[\da-f-]{36})?)$/.test(
+    (/^\/admin\/(overview|applications(?:\/[\da-f-]{36}\/(?:decision|request-details|documents\/[\da-f-]{36}\/review))?|documents\/[\da-f-]{36}|plans(?:\/[a-zA-Z0-9_-]+)?|businesses\/[\da-f-]{36}\/subscription|finance\/reconciliation|reviews(?:\/[\da-f-]{36}\/moderation)?|announcements|settings(?:\/[a-zA-Z0-9_-]+)?|audit-logs|support\/tickets(?:\/[\da-f-]{36})?)$/.test(
       path,
     ) ||
       /^\/support\/tickets\/[\da-f-]{36}(?:\/messages)?$/.test(path));

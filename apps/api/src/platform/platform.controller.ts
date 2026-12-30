@@ -76,6 +76,11 @@ export class PlatformController {
     return this.platform.reviewDocument(user.userId, businessId, documentId, body.status, body.reason, body.expiresOn);
   }
 
+  @Post('applications/:businessId/request-details')
+  requestBusinessDetails(@CurrentUser() user: AuthenticatedPrincipal, @Param('businessId') id: string, @Body() body: { instructions: string }) {
+    return this.platform.requestBusinessDetails(user.userId,id,body?.instructions);
+  }
+
   @Post('applications/:businessId/decision')
   decideApplication(
     @CurrentUser() user: AuthenticatedPrincipal,

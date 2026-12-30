@@ -60,6 +60,8 @@ export interface ApplicationRow {
   contactEmail: string | null;
   mobileVerified?: boolean;
   teamSize?: string | null;
+  assistedOnboarding?: boolean;
+  detailsRequested?: boolean;
   published?: boolean;
   contactPhone: string | null;
   legalName: string;

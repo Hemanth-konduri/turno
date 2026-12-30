@@ -81,7 +81,7 @@
 .ta-business main {
   flex-direction: row-reverse;
 }
-.ta section {
+.ta main > section {
   width: min(42%, 460px);
   margin-inline: 5%;
   padding: 42px 0 86px;
@@ -212,7 +212,7 @@
   text-align: right;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ta section,
+  .ta main > section,
   .ta h1,
   .ta-art {
     animation: ta-in 0.46s ease-out;
@@ -225,7 +225,7 @@
   }
 }
 @media (max-width: 1000px) {
-  .ta section {
+  .ta main > section {
     width: 48%;
     margin-inline: 1%;
   }
@@ -256,7 +256,7 @@
     font-size: 13px;
     gap: 6px;
   }
-  .ta section {
+  .ta main > section {
     width: min(100%, 460px);
     margin: auto;
     padding: 40px 0 28px;

@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 import type { PaymentOrderDto } from '@turno/shared';
 import { portal } from '@/lib/portal-client';
 
 type Checkout = new (options: {
   key: string; order_id: string; amount: number; currency: string; name: string;
-  handler: () => void; modal: { ondismiss: () => void };
+  handler: (result: { razorpay_payment_id?: string }) => void; modal: { ondismiss: () => void };
 }) => { open(): void; on(event: string, callback: () => void): void };
 
 export function RazorpayPayment({ order, onPaid }: { order: PaymentOrderDto; onPaid: () => void }) {
@@ -16,6 +16,9 @@ export function RazorpayPayment({ order, onPaid }: { order: PaymentOrderDto; onP
   const [message, setMessage] = useState('');
   const [checking, setChecking] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [paymentId,setPaymentId] = useState<string>();
+  const confirmed = useRef(onPaid);
+  useEffect(() => { confirmed.current = onPaid; }, [onPaid]);
 
   useEffect(() => {
     if (phase !== 'submitted') return;
@@ -24,14 +27,17 @@ export function RazorpayPayment({ order, onPaid }: { order: PaymentOrderDto; onP
     let remaining = 16;
     const poll = async () => {
       try {
-        const { status } = await portal<{ status: string }>('customer', 'payments/orders/' + order.id + '/status');
+        const path = 'payments/orders/' + order.id;
+        const { status } = paymentId && remaining % 2 === 0
+          ? await portal<{ status: string }>('customer', path + '/confirm', { paymentId })
+          : await portal<{ status: string }>('customer', path + '/status');
         if (!alive) return;
         if (status === 'paid') {
           setPhase('confirmed');
-          onPaid();
+          confirmed.current();
           return;
         }
-        if (['failed', 'expired', 'refunded', 'partially_refunded'].includes(status)) {
+        if (['refunded','partially_refunded'].includes(status) || (!paymentId && ['failed','expired'].includes(status))) {
           setPhase('closed');
           setMessage('This checkout is ' + status.replaceAll('_', ' ') + '. Return to your booking or membership to check your options.');
           return;
@@ -48,7 +54,7 @@ export function RazorpayPayment({ order, onPaid }: { order: PaymentOrderDto; onP
     setChecking(true);
     void poll();
     return () => { alive = false; clearTimeout(timer); };
-  }, [phase, attempt, order.id, onPaid]);
+  }, [phase, attempt, order.id, paymentId]);
 
   function open() {
     const Razorpay = (window as Window & { Razorpay?: Checkout }).Razorpay;
@@ -62,7 +68,8 @@ export function RazorpayPayment({ order, onPaid }: { order: PaymentOrderDto; onP
       const checkout = new Razorpay({
         key: order.razorpayKeyId, order_id: order.providerOrderId, amount: order.amountMinor,
         currency: order.currency, name: 'Turno',
-        handler: () => {
+        handler: (result) => {
+          setPaymentId(result.razorpay_payment_id);
           setMessage('Payment submitted. Waiting for Razorpay confirmation.');
           setPhase('submitted');
         },

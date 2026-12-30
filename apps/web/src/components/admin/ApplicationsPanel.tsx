@@ -52,6 +52,7 @@ export function ApplicationsPanel({
   const [decisionResult, setDecisionResult] = useState<DecisionResult | null>(
     null,
   );
+  const [requestResult,setRequestResult] = useState<{delivery:string;email:string;link?:string} | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [subPlanCode, setSubPlanCode] = useState<string>(
@@ -141,6 +142,20 @@ export function ApplicationsPanel({
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function requestDetails(id: string, instructions: string) {
+    setError('');
+    setRequestResult(null);
+    setBusyId(id);
+    try {
+      const result = await portal<{delivery:string;email:string;link?:string}>('admin','admin/applications/' + id + '/request-details',{ instructions });
+      setRequestResult(result);
+      await onReload();
+    } catch (err) {
+      if (isFreshAuthError(err)) onRequireReauth((err as Error).message);
+      else setError((err as Error).message);
+    } finally { setBusyId(null); }
   }
 
   async function submitDecision(
@@ -258,6 +273,13 @@ export function ApplicationsPanel({
         </div>
       )}
 
+      {requestResult && <section className="rounded-xl border bg-white p-4" role="status">
+        {requestResult.delivery === 'sent' ? <p>Document request emailed to {requestResult.email}.</p> : <>
+          <p>Document request saved. Email delivery was unavailable. Send this link to {requestResult.email}.</p>
+          <input aria-label="Secure document upload link" className="mt-2 w-full border p-2" readOnly value={requestResult.link}
+            onFocus={(event) => event.currentTarget.select()} />
+        </>}
+      </section>}
       {decisionResult && (
         <section
           role="status"
@@ -477,6 +499,7 @@ export function ApplicationsPanel({
             onDownloadDoc={downloadDocument}
             onReviewDocument={reviewDocument}
             onDecision={submitDecision}
+            onRequestDetails={requestDetails}
             onAssignPlan={assignPlan}
           />
         )}
@@ -499,6 +522,7 @@ function BusinessDetailCard({
   onDownloadDoc,
   onReviewDocument,
   onDecision,
+  onRequestDetails,
   onAssignPlan,
 }: {
   business: ApplicationRow;
@@ -513,6 +537,7 @@ function BusinessDetailCard({
   subNotice: string;
   onDownloadDoc: (docId: string) => Promise<void>;
   onReviewDocument: (businessId: string, documentId: string, status: string, reason?: string, expiresOn?: string) => Promise<void>;
+  onRequestDetails: (id: string, instructions: string) => Promise<void>;
   onDecision: (
     business: ApplicationRow,
     decision: 'approved' | 'rejected' | 'suspended',
@@ -553,7 +578,7 @@ function BusinessDetailCard({
       </div>
 
       <p className="text-sm font-medium text-neutral-700">
-        {business.status === 'draft' ? 'Private workspace · Awaiting document submission'
+        {business.status === 'draft' ? (business.detailsRequested ? 'Documents requested · Waiting for owner' : 'New application · Ready for outreach')
           : business.status === 'approved' ? (business.published ? 'Published in the marketplace' : 'Approved · Awaiting owner publishing')
           : business.status === 'rejected' ? 'Private workspace · Corrections requested'
           : business.status === 'pending_review' ? 'Private workspace · Documents ready for review' : 'Suspended'}
@@ -598,6 +623,20 @@ function BusinessDetailCard({
           </div>
         )}
       </dl>
+
+      {business.status === 'draft' && business.assistedOnboarding && (
+        <section className="space-y-3 border-y py-4">
+          <h4 className="font-semibold">Request verification documents</h4>
+          <label className="block text-sm">Instructions for the owner
+            <textarea className="mt-1 block w-full rounded-xl border p-3" maxLength={1500} value={reason}
+              onChange={(event) => setReason(event.target.value)} placeholder="Add any details you want the owner to include." />
+          </label>
+          <button type="button" disabled={busy} onClick={() => void onRequestDetails(business.id,reason)}
+            className="min-h-11 rounded-xl bg-[#10120f] px-4 text-sm font-semibold text-white disabled:opacity-50">
+            {business.detailsRequested ? 'Resend document request' : 'Request details and email link'}
+          </button>
+        </section>
+      )}
 
       {/* Verification Documents */}
       <div>

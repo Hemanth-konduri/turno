@@ -443,6 +443,35 @@ export class PaymentsService {
     });
   }
 
+  async confirmCustomerPayment(userId: string, orderId: string, paymentId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(orderId) || typeof paymentId !== 'string' || !/^pay_[a-zA-Z0-9]{1,64}$/.test(paymentId)) {
+      throw new BadRequestException('Invalid payment reference.');
+    }
+    const cfg = loadConfig();
+    if (!cfg.razorpayKeyId || !cfg.razorpayKeySecret) throw new ConflictException('Online payments are unavailable.');
+    const order = await this.db.withUserTransaction(userId, async (client) => (await client.query<{
+      provider_order_id: string; amount_minor: string; currency: string; status: string;
+    }>("SELECT provider_order_id,amount_minor::text,currency,status FROM payment_orders WHERE id=$1 AND customer_user_id=$2 AND provider='razorpay' AND purpose IN ('appointment','membership')",[orderId,userId])).rows[0]);
+    if (!order) throw new NotFoundException('Payment order not found.');
+    if (order.status === 'paid') return { status: 'paid' };
+    const response = await fetch('https://api.razorpay.com/v1/payments/' + paymentId, {
+      headers: { authorization: 'Basic ' + Buffer.from(cfg.razorpayKeyId + ':' + cfg.razorpayKeySecret).toString('base64') },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new ConflictException('Razorpay could not confirm the payment yet.');
+    const payment: NonNullable<NonNullable<NonNullable<RazorpayWebhookPayload['payload']>['payment']>['entity']> = await response.json();
+    if (payment.id !== paymentId || payment.order_id !== order.provider_order_id ||
+        payment.amount !== Number(order.amount_minor) || payment.currency !== order.currency) {
+      throw new ConflictException('Payment details do not match this order.');
+    }
+    if (payment.status !== 'captured') return { status: payment.status === 'failed' ? 'failed' : 'pending' };
+    await this.db.withServiceTransaction((client) => this.reconcileCapturedPayment(client,{
+      providerOrderId: payment.order_id, providerPaymentId:payment.id, amountMinor:payment.amount,
+      currency:payment.currency, method:payment.method ?? 'unknown', feeMinor:payment.fee ?? 0, raw:payment,
+    }));
+    return this.customerOrderStatus(userId,orderId);
+  }
+
   async customerOrderStatus(userId: string, orderId: string) {
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) throw new NotFoundException('Payment order not found.');
     return this.db.withUserTransaction(userId, async (client) => {

@@ -72,14 +72,8 @@ export class BusinessesController {
 
   @UseGuards(JwtAuthGuard)
   @Get('business-applications/workspace/:id')
-  privateWorkspace(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string) {
-    return this.businesses.privateWorkspace(user.userId,id);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('business-applications/workspace/:id/setup')
-  privateSetup(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string, @Body() body: Record<string,unknown>) {
-    return this.businesses.privateWorkspace(user.userId,id,body);
+  verificationRequest(@CurrentUser() user: AuthenticatedPrincipal, @Param('id') id: string) {
+    return this.businesses.verificationRequest(user.userId,id);
   }
 
   @UseGuards(JwtAuthGuard)

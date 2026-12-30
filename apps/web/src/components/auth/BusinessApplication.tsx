@@ -21,8 +21,15 @@ export function BusinessApplication({ email }: { email: string }) {
   const updateLocation = useCallback((city:string,address:string,pin:{lat:number;lon:number} | null) => {
     setLocation({city,address,pin});
   }, []);
+  const [submitted,setSubmitted] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+
+  if (submitted) return <div className={styles.application} aria-labelledby="onboarding-received">
+    <h1 id="onboarding-received">We received your details</h1>
+    <p>Our team will review your business information and contact you at <strong>{email}</strong> about verification and the next steps.</p>
+    <a className={styles.secondary} href="/business/status">View application status</a>
+  </div>;
 
   return <form className={styles.application} onSubmit={async (event) => {
     event.preventDefault();
@@ -33,10 +40,12 @@ export function BusinessApplication({ email }: { email: string }) {
     if (!city || !pin || !address.trim()) { setError('Select a city, place a pin and confirm the address.'); return; }
     setBusy(true);
     try {
-      const { businessId } = await portal<{businessId:string}>('customer','business-applications/workspace',{
+      await portal('customer','business-applications/workspace',{
         name,categoryCode,staffSize,city,address,latitude:pin.lat,longitude:pin.lon,
       });
-      location.assign('/business/onboarding/' + businessId);
+      setBusy(false);
+      setSubmitted(true);
+      window.scrollTo(0, 0);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -77,7 +86,7 @@ export function BusinessApplication({ email }: { email: string }) {
         setError(''); setStep('details');
       }}><ArrowLeft size={17} aria-hidden="true" /> Back</button>}
       <button className={styles.primary} disabled={busy}>
-        {busy ? 'Creating workspace…' : step === 'details' ? 'Continue' : 'Create workspace'} <ArrowRight size={17} aria-hidden="true" />
+        {busy ? 'Submitting…' : step === 'details' ? 'Continue' : 'Submit business details'} <ArrowRight size={17} aria-hidden="true" />
       </button>
     </div>
   </form>;
