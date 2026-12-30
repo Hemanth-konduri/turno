@@ -18,14 +18,14 @@ export function privateStaff(h: Pick<Headers, 'get'>) {
   const adminOrigin = process.env.ADMIN_ORIGIN;
   if (!adminOrigin) return false;
   const adminUrl = new URL(adminOrigin);
-  if (h.get('host') !== adminUrl.host) return false;
-
   const secret = process.env.ADMIN_EDGE_SECRET;
   const presented = h.get('x-turno-private-edge') || '';
   if (presented) {
     return (
       !!secret &&
       secret.length >= 32 &&
+      (h.get('host') === adminUrl.host ||
+        h.get('x-turno-staff-host') === adminUrl.host) &&
       timingSafeEqual(
         createHash('sha256').update(secret).digest(),
         createHash('sha256').update(presented).digest(),
@@ -37,6 +37,7 @@ export function privateStaff(h: Pick<Headers, 'get'>) {
   // Production always requires the shared x-turno-private-edge header.
   if (
     process.env.NODE_ENV === 'development' &&
+    h.get('host') === adminUrl.host &&
     ['localhost', '127.0.0.1', 'admin.localhost'].includes(adminUrl.hostname)
   ) {
     return true;
