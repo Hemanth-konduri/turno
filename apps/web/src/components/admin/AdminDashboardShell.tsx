@@ -63,7 +63,7 @@ const NAV_ITEMS: {
   {
     id: 'businesses',
     label: 'Applications',
-    subtitle: 'Check documents, approve access and manage plans',
+    subtitle: 'Request documents, review submissions and approve businesses',
     icon: ClipboardCheck,
   },
   {
@@ -306,7 +306,7 @@ export function AdminDashboardShell({
       window.removeEventListener('hashchange', sync);
     };
   }, []);
-  const pending = applications.filter((a) => a.status === 'pending_review');
+  const pending = applications.filter((a) => a.status === 'pending_review' || (a.status === 'draft' && a.assistedOnboarding && !a.detailsRequested));
   const unresolved = tickets.filter(
     (t) => !['closed', 'resolved'].includes(t.status),
   );
@@ -348,9 +348,10 @@ export function AdminDashboardShell({
                 : 0;
           return (
             <div key={id}>
-              {i === 4 && <small>Revenue</small>}
-              {i === 7 && <small>Community</small>}
-              {i === 10 && <small>Platform</small>}
+              {i === 0 && <small>Workspace</small>}
+              {i === 4 && <small>Billing</small>}
+              {i === 7 && <small>Customer operations</small>}
+              {i === 10 && <small>Administration</small>}
               <a
                 href={'#' + id}
                 aria-current={section === id ? 'page' : undefined}
@@ -441,7 +442,7 @@ export function AdminDashboardShell({
             <p>
               {section === 'overview'
                 ? pending.length +
-                  ' applications to review · ' +
+                  ' applications need action · ' +
                   unresolved.length +
                   (unresolved.length === 1
                     ? ' unresolved ticket'
@@ -502,11 +503,11 @@ export function AdminDashboardShell({
             className="ad-btn"
             href={
               section === 'announcements'
-                ? '#businesses/pending_review'
-                : '#announcements'
+                ? '#businesses'
+                : section === 'businesses' ? '#announcements' : '#businesses'
             }
           >
-            {section === 'announcements' ? (
+            {section !== 'businesses' ? (
               <>
                 <ArrowRight size={15} />
                 Review applications

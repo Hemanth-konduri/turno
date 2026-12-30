@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   FileText,
+  Mail,
   Search,
   ShieldAlert,
   Sparkles,
@@ -17,6 +18,22 @@ import {
   formatIst,
   isFreshAuthError,
 } from './types';
+
+type ReviewView = 'overview' | 'documents' | 'decision' | 'subscription';
+
+function reviewStatus(row: ApplicationRow) {
+  if (row.status === 'draft') return row.detailsRequested ? 'Waiting for documents' : 'New application';
+  if (row.status === 'pending_review') return 'Ready for review';
+  if (row.status === 'rejected') return 'Corrections requested';
+  return row.status === 'approved' ? 'Approved' : 'Suspended';
+}
+
+function matchesQueue(row: ApplicationRow, queue: string) {
+  if (queue === 'all') return true;
+  if (queue === 'incoming') return row.status === 'pending_review' || (row.status === 'draft' && !row.detailsRequested);
+  if (queue === 'waiting') return row.status === 'rejected' || (row.status === 'draft' && !!row.detailsRequested);
+  return row.status === queue;
+}
 
 const STATUS_BADGE: Record<ApplicationRow['status'], string> = {
   pending_review: 'bg-amber-100 text-amber-950 border-amber-300',
@@ -40,7 +57,7 @@ export function ApplicationsPanel({
   onRequireReauth: (message: string) => void;
 }) {
   const [filterStatus, setFilterStatus] = useState<string>(
-    focus && focus !== 'pending_review' ? 'all' : 'pending_review',
+    focus === 'pending_review' ? 'pending_review' : focus ? 'all' : 'incoming',
   );
   const [category, setCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,7 +69,7 @@ export function ApplicationsPanel({
   const [decisionResult, setDecisionResult] = useState<DecisionResult | null>(
     null,
   );
-  const [requestResult,setRequestResult] = useState<{delivery:string;email:string;link?:string} | null>(null);
+  const [requestResult, setRequestResult] = useState<{ id: string; delivery: string; email: string; link?: string } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [subPlanCode, setSubPlanCode] = useState<string>(
@@ -67,7 +84,7 @@ export function ApplicationsPanel({
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filterStatus !== 'all' && r.status !== filterStatus) return false;
+      if (!matchesQueue(r, filterStatus)) return false;
       if (category !== 'all' && r.categoryCode !== category) return false;
       if (!q) return true;
       return (
@@ -150,8 +167,10 @@ export function ApplicationsPanel({
     setBusyId(id);
     try {
       const result = await portal<{delivery:string;email:string;link?:string}>('admin','admin/applications/' + id + '/request-details',{ instructions });
-      setRequestResult(result);
+      setRequestResult({ id, ...result });
       await onReload();
+      if (filterStatus === 'incoming') setFilterStatus('waiting');
+      setSelectedId(id);
     } catch (err) {
       if (isFreshAuthError(err)) onRequireReauth((err as Error).message);
       else setError((err as Error).message);
@@ -273,13 +292,6 @@ export function ApplicationsPanel({
         </div>
       )}
 
-      {requestResult && <section className="rounded-xl border bg-white p-4" role="status">
-        {requestResult.delivery === 'sent' ? <p>Document request emailed to {requestResult.email}.</p> : <>
-          <p>Document request saved. Email delivery was unavailable. Send this link to {requestResult.email}.</p>
-          <input aria-label="Secure document upload link" className="mt-2 w-full border p-2" readOnly value={requestResult.link}
-            onFocus={(event) => event.currentTarget.select()} />
-        </>}
-      </section>}
       {decisionResult && (
         <section
           role="status"
@@ -306,7 +318,7 @@ export function ApplicationsPanel({
           {decisionResult.activationUrl && (
             <div className="mt-3 space-y-2">
               <p className="font-medium">
-                Deliver this single-use owner activation link (valid 24 hours):
+                Email was unavailable. Share this single-use activation link with {decisionResult.email}. It expires in 24 hours.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -334,11 +346,6 @@ export function ApplicationsPanel({
         </section>
       )}
 
-      <header className="space-y-1">
-        <h2 className="text-2xl font-semibold tracking-tight">Business review queue</h2>
-        <p className="text-sm text-neutral-600">Owners submit documents here when their private workspace is ready for verification.</p>
-      </header>
-
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#141613]/10 bg-white p-4">
         <div
@@ -347,22 +354,19 @@ export function ApplicationsPanel({
           aria-label="Status filter"
         >
           {[
-            ['all', 'All'],
-            ['draft', 'Drafts'],
-            ['pending_review', 'Pending review'],
+            ['incoming', 'Needs action'],
+            ['waiting', 'Waiting for owner'],
+            ['pending_review', 'Ready for review'],
             ['approved', 'Approved'],
-            ['rejected', 'Needs fixes'],
-            ['suspended', 'Suspended'],
+            ['all', 'All applications'],
           ].map(([code, label]) => {
-            const count =
-              code === 'all'
-                ? rows.length
-                : rows.filter((r) => r.status === code).length;
+            const count = rows.filter((row) => matchesQueue(row, code)).length;
             const selected = filterStatus === code;
             return (
               <button
                 key={code}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => setFilterStatus(code)}
                 className={`min-h-11 rounded-xl px-3.5 text-sm font-medium transition ${
                   selected
@@ -400,41 +404,10 @@ export function ApplicationsPanel({
         </label>
       </div>
 
-      {active && (
-        <div className="ad-flow">
-          <div>
-            <i>01</i>
-            <strong>
-              Application
-              <small>
-                {active.categoryCode} · {active.branch?.city || active.slug}
-              </small>
-            </strong>
-          </div>
-          <div>
-            <i>02</i>
-            <strong>
-              Documents<small>{active.documents.length} submitted</small>
-            </strong>
-          </div>
-          <div>
-            <i>03</i>
-            <strong>
-              Decision<small>{active.status.replaceAll('_', ' ')}</small>
-            </strong>
-          </div>
-          <div>
-            <i>04</i>
-            <strong>
-              Subscription
-              <small>{active.subscription?.plan || 'Unassigned'}</small>
-            </strong>
-          </div>
-        </div>
-      )}
       {/* Master-Detail Workspace */}
       <div className="ad-appgrid grid gap-5 lg:grid-cols-[minmax(300px,0.95fr)_minmax(0,1.35fr)]">
-        <div className="space-y-2.5">
+        <div className="ad-review-queue space-y-2.5">
+          <h2>Application queue <span>{filtered.length}</span></h2>
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#141613]/20 bg-white p-8 text-center text-sm text-[#141613]/70">
               No businesses match this filter.
@@ -469,7 +442,7 @@ export function ApplicationsPanel({
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[item.status]}`}
                     >
-                      {item.status.replace('_', ' ')}
+                      {reviewStatus(item)}
                     </span>
                   </div>
                   <p className="mt-2 text-xs text-[#141613]/75">
@@ -500,6 +473,9 @@ export function ApplicationsPanel({
             onReviewDocument={reviewDocument}
             onDecision={submitDecision}
             onRequestDetails={requestDetails}
+            requestResult={requestResult?.id === active.id ? requestResult : null}
+            onCopyLink={copyText}
+            copiedUrl={copiedUrl}
             onAssignPlan={assignPlan}
           />
         )}
@@ -523,6 +499,9 @@ function BusinessDetailCard({
   onReviewDocument,
   onDecision,
   onRequestDetails,
+  requestResult,
+  onCopyLink,
+  copiedUrl,
   onAssignPlan,
 }: {
   business: ApplicationRow;
@@ -545,9 +524,18 @@ function BusinessDetailCard({
     reason: string,
   ) => Promise<void>;
   onAssignPlan: (businessId: string) => Promise<void>;
+  requestResult: { delivery: string; email: string; link?: string } | null;
+  onCopyLink: (value: string) => Promise<void>;
+  copiedUrl: boolean;
 }) {
   const [subdomain, setSubdomain] = useState(business.slug);
   const [reason, setReason] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [view, setView] = useState<ReviewView>(
+    business.status === 'pending_review' || (business.status === 'draft' && business.assistedOnboarding) ? 'documents' : 'overview',
+  );
+  const views: [ReviewView, string][] = [['overview', 'Business details'], ['documents', 'Documents'], ['decision', 'Decision']];
+  if (business.status === 'approved' || business.subscription) views.push(['subscription', 'Subscription']);
   const lat = business.branch?.latitude;
   const lon = business.branch?.longitude;
   const map = lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
@@ -556,8 +544,8 @@ function BusinessDetailCard({
   const typeLabel = { hospital: 'Clinic or hospital', salon: 'Salon', gym: 'Gym' }[business.categoryCode];
 
   return (
-    <div className="space-y-6 rounded-2xl border border-[#141613]/10 bg-white p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#141613]/10 pb-4">
+    <div className="ad-review-detail space-y-5 rounded-2xl border border-[#141613]/10 bg-white p-6">
+      <div className="ad-review-heading flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#272b22]">
             {typeLabel}
@@ -573,16 +561,17 @@ function BusinessDetailCard({
         <span
           className={`rounded-full border px-3 py-1 text-xs font-semibold ${STATUS_BADGE[business.status]}`}
         >
-          {business.status.replace('_', ' ')}
+          {reviewStatus(business)}
         </span>
       </div>
 
-      <p className="text-sm font-medium text-neutral-700">
-        {business.status === 'draft' ? (business.detailsRequested ? 'Documents requested · Waiting for owner' : 'New application · Ready for outreach')
-          : business.status === 'approved' ? (business.published ? 'Published in the marketplace' : 'Approved · Awaiting owner publishing')
-          : business.status === 'rejected' ? 'Private workspace · Corrections requested'
-          : business.status === 'pending_review' ? 'Private workspace · Documents ready for review' : 'Suspended'}
-      </p>
+      <div className="ad-review-tabs" role="group" aria-label="Application views">
+        {views.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+        ))}
+      </div>
+      {view === 'overview' && <>
+      {business.status === 'approved' && <p className="text-sm text-neutral-700">{business.published ? 'Published in the marketplace' : 'Awaiting publication by owner'}</p>}
       {business.description && <p className="text-sm text-neutral-700">{business.description}</p>}
 
       <dl className="grid gap-4 rounded-xl bg-[#f5f6f3]/70 p-4 text-sm sm:grid-cols-2">
@@ -623,23 +612,34 @@ function BusinessDetailCard({
           </div>
         )}
       </dl>
+      </>}
 
-      {business.status === 'draft' && business.assistedOnboarding && (
-        <section className="space-y-3 border-y py-4">
-          <h4 className="font-semibold">Request verification documents</h4>
-          <label className="block text-sm">Instructions for the owner
-            <textarea className="mt-1 block w-full rounded-xl border p-3" maxLength={1500} value={reason}
-              onChange={(event) => setReason(event.target.value)} placeholder="Add any details you want the owner to include." />
+      {view === 'documents' && business.status === 'draft' && business.assistedOnboarding && (
+        <section className="ad-review-action space-y-3">
+          <h4><Mail size={17} aria-hidden="true" /> Request verification documents</h4>
+          <p className="text-sm">Send a secure upload link to <strong>{business.ownerEmail || business.contactEmail || 'the owner'}</strong>.</p>
+          <label className="block text-sm">Instructions for the owner <span className="text-neutral-600">(optional)</span>
+            <textarea className="mt-1 block w-full rounded-xl border p-3" maxLength={1500} value={instructions}
+              onChange={(event) => setInstructions(event.target.value)} placeholder="Add any details you want the owner to include." />
           </label>
-          <button type="button" disabled={busy} onClick={() => void onRequestDetails(business.id,reason)}
+          <button type="button" disabled={busy} onClick={() => void onRequestDetails(business.id, instructions)}
             className="min-h-11 rounded-xl bg-[#10120f] px-4 text-sm font-semibold text-white disabled:opacity-50">
-            {business.detailsRequested ? 'Resend document request' : 'Request details and email link'}
+            {busy ? 'Saving request…' : business.detailsRequested ? 'Resend document request' : 'Email document request'}
           </button>
+          {requestResult && <div role="status" className={requestResult.delivery === 'sent' ? 'ad-delivery ad-delivery-sent' : 'ad-delivery'}>
+            {requestResult.delivery === 'sent' ? <p><strong>Accepted by email provider</strong><br />Sent to {requestResult.email}.</p> : <>
+              <p><strong>Request saved. Email was unavailable.</strong><br />Copy the secure upload link and share it with {requestResult.email}.</p>
+              {requestResult.link && <div className="ad-delivery-link">
+                <input readOnly aria-label="Secure document upload link" value={requestResult.link} onFocus={(event) => event.currentTarget.select()} />
+                <button type="button" className="ad-btn" onClick={() => void onCopyLink(requestResult.link!)}><Copy size={15} /> {copiedUrl ? 'Copied' : 'Copy link'}</button>
+              </div>}
+            </>}
+          </div>}
         </section>
       )}
 
       {/* Verification Documents */}
-      <div>
+      {view === 'documents' && <div>
         <h4 className="text-sm font-semibold text-[#141613]">
           Verification centre · {business.documents.length} documents
         </h4>
@@ -707,9 +707,9 @@ function BusinessDetailCard({
             ))}
           </ul>
         )}
-      </div>
+      </div>}
 
-      <div className="ad-review">
+      {view === 'subscription' && <div className="ad-review">
         <div>
           <small>Current plan</small>
           <strong>
@@ -725,9 +725,9 @@ function BusinessDetailCard({
           <small>Appointments</small>
           <strong>{business.metrics?.appointments ?? '—'}</strong>
         </div>
-      </div>
+      </div>}
       {/* Review Decision Form */}
-      <div className="space-y-4 border-t border-[#141613]/10 pt-4">
+      {view === 'decision' && <div className="space-y-4">
         <h4 className="text-sm font-semibold text-[#141613]">
           Verification decision
         </h4>
@@ -786,10 +786,10 @@ function BusinessDetailCard({
             Suspend business
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Assign SaaS Plan */}
-      <div className="space-y-3 border-t border-[#141613]/10 pt-4">
+      {view === 'subscription' && <div className="space-y-3 border-t border-[#141613]/10 pt-4">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[#272b22]" aria-hidden="true" />
           <h4 className="text-sm font-semibold text-[#141613]">
@@ -856,7 +856,7 @@ function BusinessDetailCard({
             </button>
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
